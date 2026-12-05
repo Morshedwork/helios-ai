@@ -1,6 +1,7 @@
 import React,{useEffect,useRef} from 'react';
 import {drawSpacecraft} from './spacecraft';
 import {createGlobeSurface} from './earth-surface';
+import {defaultCity, siteCoordinates} from './study-sites';
 
 // Orthographic 3D globe with geographic surface samples, a depth-tested orbit and modeled satellite.
 const radians=Math.PI/180, tau=Math.PI*2;
@@ -22,8 +23,8 @@ function loadLand(){
     }return points;
   });return atlasPromise;
 }
-export default function OrbitalAtlas({city,paused=false,approach=0,focus=false}){
-  const ref=useRef(null),current=useRef({});current.current={city,paused,approach,focus};
+export default function OrbitalAtlas({city=defaultCity,coordinates,paused=false,approach=0,focus=false}){
+  const ref=useRef(null),current=useRef({});current.current={city,coordinates,paused,approach,focus};
   useEffect(()=>{
     const el=ref.current,ctx=el.getContext('2d');let w=0,h=0,dpr=1,t=0,last=0,raf=0,land=[],visible=true,disposed=false,drag=false,px=0,offset=0,zoom=1,inspect=0;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -43,10 +44,12 @@ export default function OrbitalAtlas({city,paused=false,approach=0,focus=false})
       ctx.clearRect(0,0,w,h);
       for(let i=0;i<120;i++){const x=((i*971.23)%1000)/1000*w,y=((i*i*37.3+69.5)%1000)/1000*h;
         ctx.fillStyle='rgba(85,102,86,'+(.045+.14*(.5+.5*Math.sin(i+t*.3)))+')';ctx.fillRect(x,y,i%14===0?1.8:1,i%14===0?1.8:1);}
-      const rot=(current.current.city==='Tokyo'?115:100)*radians+Math.sin(t*.065)*.075+offset,cl=Math.cos(rot),sl=Math.sin(rot),tilt=22*radians,ct=Math.cos(tilt),st=Math.sin(tilt),roll=-.14,cr=Math.cos(roll),sr=Math.sin(roll);
+      const site=siteCoordinates(current.current.city,current.current.coordinates);
+      const centerWeight=Math.min(1,(zoom-1)/1.2);
+      const rot=site[1]*radians+(Math.sin(t*.065)*.055+offset)*(1-centerWeight),cl=Math.cos(rot),sl=Math.sin(rot),tilt=site[0]*radians,ct=Math.cos(tilt),st=Math.sin(tilt),roll=-.14,cr=Math.cos(roll),sr=Math.sin(roll);
       const rotate=([x,y,z])=>{const u=x*cl-z*sl,d=x*sl+z*cl,v=y*ct-d*st;return [u*cr-v*sr,u*sr+v*cr,y*st+d*ct];};
-      const site=current.current.city==='Tokyo'?[35.6464,139.6532]:[14.5727,120.9915],v=rotate(vector(site[0]*radians,site[1]*radians));
-      const centerWeight=Math.min(1,(zoom-1)/1.2);cx-=v[0]*r*centerWeight;cy+=v[1]*r*centerWeight;
+      const v=rotate(vector(site[0]*radians,site[1]*radians));
+      cx-=v[0]*r*centerWeight;cy+=v[1]*r*centerWeight;
       const projected=p=>[cx+r*p[0],cy-r*p[1]];
       const orbit=(a,k)=>{const u=Math.cos(a)*(k?1.19:1.39),v=Math.sin(a)*(k?.34:.32),theta=k?-.81:.28;return [u*Math.cos(theta)-v*Math.sin(theta),u*Math.sin(theta)+v*Math.cos(theta),Math.sin(a)];};
       const discGlow=ctx.createRadialGradient(cx+r*.37,cy-r*.30,r*.53,cx,cy,r*1.38);

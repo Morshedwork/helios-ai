@@ -43,6 +43,7 @@
 }
 
 .map-picker select { min-width: 0; cursor: pointer; }
+.map-site-location { display: flex; align-items: center; gap: 5px; padding: 0 7px; font-size: 12px; }
 .map-picker select:focus-visible { outline: none; }
 .map-picker select:disabled { cursor: default; }
 .map-picker select option { background: var(--sheet); }

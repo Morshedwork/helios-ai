@@ -88,7 +88,7 @@ async function verifyPublicMapFeatures(layer){
   await page.getByRole('button',{name:'Earth',exact:true}).click();
   await layer.selectOption('streets');
   const publicFeatures=page.getByRole('button',{name:'Public map features',exact:true});
-  assert.ok(await publicFeatures.isDisabled());
+  await publicFeatures.and(page.locator(':disabled')).waitFor();
 
   const map=page.getByLabel('Interactive Earth map',{exact:true});
   await map.scrollIntoViewIfNeeded();
@@ -171,13 +171,32 @@ async function verifyEarthMap(){
     await page.goto(origin+'/#map',{waitUntil:'domcontentloaded',timeout:45000});
     const layer=page.getByRole('combobox',{name:'Map layer',exact:true});
     await layer.waitFor();
-    assert.equal(await layer.inputValue(),'blueMarble');
+    assert.equal(await layer.inputValue(),'gsi');
+    const localAerial=page.locator('.leaflet-container img[src$="/assets/setagaya-gsi-aerial.jpg"]');
+    assert.ok(await localAerial.evaluate(async image=>{
+      await image.decode();
+      return image.naturalWidth===512&&image.naturalHeight===512;
+    }));
+    const selected=await readState();
+    assert.equal(selected.property.id,'tokyo-footprint-2364');
+    assert.equal(selected.property.footprint_area_m2,69.03);
+    assert.equal(selected.property.panel_count,25);
+    assert.equal(selected.property.daily_generation_kwh,51.251);
+    await page.getByRole('button',{name:'Open solar calculation',exact:true}).click();
+    const calculation=page.getByRole('dialog',{name:'3D rooftop assessment'});
+    await calculation.getByRole('slider',{name:'Assessment hour'}).fill('11');
+    await calculation.getByText('NASA POWER observation date',{exact:true}).waitFor();
+    await calculation.getByRole('button',{name:'Close assessment'}).click();
+    pass('Setagaya aerial fallback, mapped house and hourly NASA POWER calculation verified');
+
+    await page.getByRole('button',{name:'Earth',exact:true}).click();
+    await layer.selectOption('blueMarble');
     const mosaic=page.locator('.leaflet-container img[src$="/assets/nasa-blue-marble-mercator.jpg"]').first();
     assert.ok(await mosaic.evaluate(async image=>{
       await image.decode();
       return image.naturalWidth>=1000&&image.naturalHeight>=1000;
     }), 'The bundled NASA mosaic should decode as a full-size map image');
-    pass('Earth map opened with the bundled NASA Blue Marble imagery');
+    pass('Earth map rendered the bundled NASA Blue Marble imagery');
 
     await Promise.all([
       page.waitForRequest(/gibs\.earthdata\.nasa\.gov\/.*\/VIIRS_NOAA20_CorrectedReflectance_TrueColor\/default\/\d{4}-\d{2}-\d{2}\/GoogleMapsCompatible_Level9\//),
@@ -204,15 +223,8 @@ async function verifyEarthMap(){
       page.getByRole('button',{name:'Center on rooftop',exact:true}).click()
     ]);
     await page.getByText('Street tiles unavailable',{exact:false}).waitFor();
-    await page.getByRole('button',{name:'Detect nearest rooftop',exact:true}).click({trial:true});
-    pass('OpenStreetMap requested street tiles at rooftop zoom and retained local building selection when tiles failed');
-
-    const city=page.getByRole('combobox',{name:'Map city',exact:true});
-    if(await city.inputValue()!=='Tokyo'){
-      await city.selectOption('Tokyo');
-      await waitState(state=>state.property.city==='Tokyo');
-      await page.waitForFunction(()=>document.querySelector('[aria-label="Map city"]').value==='Tokyo');
-    }
+    await page.getByRole('button',{name:'Detected footprint',exact:true}).waitFor();
+    pass('OpenStreetMap requested street tiles at rooftop zoom and retained the house outline when tiles failed');
     await Promise.all([
       page.waitForRequest(/cyberjapandata\.gsi\.go\.jp\/xyz\/seamlessphoto\/1[4-8]\/\d+\/\d+\.jpg$/),
       layer.selectOption('gsi')
@@ -342,6 +354,7 @@ try{
   await page.getByRole('button',{name:'Commit simulated investment'}).click();
   await waitState(s=>s.match?.committed);await page.getByRole('button',{name:'Close dialog'}).click();pass('Rooftop listing and simulated investment commitment');
   await selectScreen('Energy Fabric');
+  await page.getByRole('button',{name:'Neighborhood',exact:true}).click();
   await page.getByRole('heading',{name:'Energy Fabric',exact:true}).first().waitFor();await sleep(1100);
   const fabric=await readState(),network=fabric.network;
   assert.equal(network.rooftops.length,20);assert.equal(network.batteries.length,3);assert.equal(network.data_centers.length,1);
@@ -413,10 +426,12 @@ try{
   await selectScreen('Energy Atlas');
   await atlasHeading.waitFor();await page.locator('.orbit-canvas').waitFor();await sleep(550);
   await page.screenshot({path:path.join(out,'energy-atlas.png')});pass('Atlas globe, dashboard and local map rendered');
-  await page.getByLabel('Map city',{exact:true}).selectOption('Tokyo');await waitState(s=>s.property.city==='Tokyo');pass('City selection updated the shared rooftop and solar profile');
+  await waitState(s=>s.property.id==='tokyo-footprint-2364');pass('Atlas retained the selected Setagaya house and its regional solar profile');
   if(blender){
     const calculated=page.waitForResponse(r=>r.url().endsWith('/api/property/blender-analysis')&&r.request().method()==='POST',{timeout:120000});
-    await page.getByRole('button',{name:'Detect nearest rooftop',exact:true}).click();
+    await page.getByRole('button',{name:'Open solar calculation',exact:true}).click();
+    await dialog.getByText('Blender solar analysis',{exact:true}).click();
+    await dialog.getByRole('button',{name:'Run Blender analysis',exact:true}).click();
     const mapped=await waitState(s=>s.property.city==='Tokyo'&&s.property.footprint_id!=null);
     const response=await calculated, report=await response.json();
     assert.ok(response.ok(),JSON.stringify(report).slice(0,350));
@@ -442,7 +457,6 @@ try{
   }
   await recorder?.stop();
   if(recorder)results.recording=await recorder.save(path.join(out,'helios-demo.webm'));
-  await verifyEarthMap();
   await page.setViewportSize({width:390,height:844});await page.evaluate(()=>window.scrollTo(0,0));await sleep(350);
   for(const name of ['Energy Atlas','Energy Fabric','Agent Factory']){
     await selectScreen(name);await sleep(300);
@@ -458,6 +472,8 @@ try{
     pass('Mobile landing page and reduced-motion control verified');
   }
   pass('All three screens fit a 390px mobile viewport');
+  await page.setViewportSize({width:1400,height:870});
+  await verifyEarthMap();
   assert.deepEqual(results.pageErrors,[]);pass('No uncaught browser errors');
   results.solarSource=solar.property.source;results.policy=done.factory.deployed_version;results.pytest=done.factory.tests.at(-1).test_count;
   await context.close();context=null;

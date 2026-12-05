@@ -25,7 +25,7 @@ export default function Assessment({property:p,busy,issue,onClose,register,openF
     <header className="survey-header"><div><span className="survey-eyebrow">Rooftop assessment</span><h2>{p.name}</h2></div><button aria-label="Close assessment" onClick={onClose}><X size={19}/></button></header>
     <nav className="survey-steps" aria-label="Assessment stages">{phases.map((name,i)=><button key={name} className={i<stage?'complete':undefined} onClick={()=>jump(i)} aria-current={i===stage?'step':undefined}><span>{name}</span></button>)}</nav>
     <div className="survey-body"><div className="survey-scene">
-      {stage<2&&<div className="survey-earth shown"><OrbitalAtlas city={p.city} approach={stage===0?0:1}/></div>}
+      {stage<2&&<div className="survey-earth shown"><OrbitalAtlas city={p.city} coordinates={p.coordinates} approach={stage===0?0:1}/></div>}
       {stage>=2&&<div className="survey-roof"><SolarScene variant="survey" city={p.city} property={p} stage={stage} hour={hour}/></div>}
       <div className="survey-scene-id"><LocateFixed size={13}/>{stage<2?p.country:p.neighborhood} · {phases[stage]}</div>
       <div className="survey-telemetry"><span>{n(p.coordinates[0],4)}° N · {n(p.coordinates[1],4)}° E</span><span>{stage<2?'Orbital visualization':'Illustrative 3D model'}</span></div>

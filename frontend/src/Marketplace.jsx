@@ -28,7 +28,8 @@ function Dialog({title,onClose,children}){
 export default function Marketplace({state,mutate,navigate,notify,entry}){
   const p=state.property,fin=state.finance;
   const focus=state.focus_site??{city:'Tokyo',footprint_id:2364,id:'tokyo-footprint-2364',name:'Setagaya House',date:'2024-06-15',osm_way_id:1541021202};
-  const focusReady=p.id===focus.id;
+  const fixedSite=p.id===focus.id;
+  const osmWay=p.osm_way_id||(fixedSite?focus.osm_way_id:null);
   const [dialog,setDialog]=useState(null),[form,setForm]=useState({}),[busy,setBusy]=useState(false),[issue,setIssue]=useState(''),[pause,setPause]=useState(false),[scene,setScene]=useState('orbit');
   const [assessmentStage,setAssessmentStage]=useState(0);
   const area=useRef(null);
@@ -45,38 +46,33 @@ export default function Marketplace({state,mutate,navigate,notify,entry}){
     catch(e){setIssue(e.message);onError?.(e.message);notify(e.message);}
     finally{setBusy(false);}
   }
-  function loadFocus(){
-    return doAction('/api/property/analyze',{city:focus.city,footprint_id:focus.footprint_id,date:focus.date,name:focus.name});
-  }
   function analyze(stage){
     if(busy)return;
     const date=dialog==='source'?form.date:null;
     setAssessmentStage(stage);
     setDialog('assessment');
-    if(date)return doAction('/api/property/analyze',{city:focus.city,date});
+    if(date)return doAction('/api/property/analyze',{city:p.city,date});
   }
   function launchMission(){
     if(state.run.status==='running'){navigate('factory');return;}
     return doAction('/api/agents/run',{mission:true,site_id:p.id},()=>navigate('factory'));
   }
-  useEffect(()=>{if(!focusReady)loadFocus();},[focusReady]);
   useEffect(()=>{if(entry==='assessment')analyze(0);if(entry==='spacecraft')setScene('spacecraft');},[entry]);
   useEffect(()=>{
-    if(entry!=='map'||!focusReady)return;
+    if(entry!=='map')return;
     const frame=requestAnimationFrame(()=>{
       area.current?.focus({preventScroll:true});
       area.current?.scrollIntoView({behavior:'instant',block:'start'});
     });
     return()=>cancelAnimationFrame(frame);
-  },[entry,focusReady]);
+  },[entry]);
   function registration(e){e.preventDefault();const payload={};for(const [k,v] of Object.entries(form))payload[k]=['name','city'].includes(k)?String(v).trim():Number(v);
     doAction('/api/property/register',payload,()=>{setDialog(null);notify('Rooftop registered in the marketplace');});}
   function investment(commit){const payload={commit,region:form.region};for(const k of ['budget','min_return_pct','installation_cost','export_price'])payload[k]=Number(form[k]);
     doAction('/api/marketplace/match',payload,next=>notify(next.match.committed?'Simulated investment committed':next.match.decision==='accepted'?'Investor criteria met':'Investment declined')); }
-  if(!focusReady)return <main className="service-state"><h1>{focus.name}</h1>{issue?<><p role="alert">{issue}</p><button className="gold-action" onClick={loadFocus}>Load Tokyo site</button></>:<p role="status">Loading the mapped Tokyo house…</p>}</main>;
   return <main className="market-page">
     <section className={'market-hero '+(scene==='district'?'district-hero':'')} aria-label="Energy Atlas">
-      <div className="hero-art">{scene==='district'?<SolarScene city={p.city} property={p} paused={pause}/>:<OrbitalAtlas city={p.city} paused={pause} focus={scene==='spacecraft'}/>}</div><div className="hero-shade"/>
+      <div className="hero-art">{scene==='district'?<SolarScene city={p.city} property={p} paused={pause}/>:<OrbitalAtlas city={p.city} coordinates={p.coordinates} paused={pause} focus={scene==='spacecraft'}/>}</div><div className="hero-shade"/>
       <div className="hero-content"><div className="hero-eyebrow"><span className="signal-glyph"><i/><i/><i/><i/></span>Geospatial intelligence</div><h1>Energy Atlas<span>.</span></h1>
         <p>Estimate rooftop solar for one mapped house in Setagaya, Tokyo, using NASA POWER observations.</p>
         <div className="hero-actions"><a className="gold-action" href="#map" onClick={()=>{if(entry==='map')goExplore();}}><Globe2 size={16}/>View Tokyo house<ArrowRight size={15}/></a><button className="outline-action" disabled={busy} onClick={()=>analyze(0)}><ScanLine size={15}/>Explore in 3D</button><button className="outline-action" onClick={()=>navigate('arena')}>Open energy fabric<ArrowUpRight size={15}/></button></div>
@@ -94,10 +90,14 @@ export default function Marketplace({state,mutate,navigate,notify,entry}){
         <Metric icon={Activity} label="Estimated annual generation" value={number(p.annual_generation_kwh/1000,2)} unit="MWh" type="line" values={p.solar_profile} theme="lavender"/>
       </section>
       <section className="exploration" ref={area} tabIndex={-1} aria-labelledby="rooftop-explorer-heading"><div className="section-heading"><h2 id="rooftop-explorer-heading">Tokyo rooftop assessment</h2></div>
-        <div className="explorer-grid"><Explorer property={p} busy={busy} fixedSite/>
+        <div className="explorer-grid"><Explorer property={p} busy={busy} fixedSite={fixedSite}
+          onCity={city=>doAction('/api/property/analyze',{city})} onDetect={point=>doAction('/api/property/analyze',{city:p.city,...point})}
+          issue={dialog===null?issue:''}/>
           <article className="site-card panel"><div className="panel-head"><div className="panel-title"><ScanLine/>Selected rooftop</div><span className="tag gold-tag">{listed?'Registered':'Mapped house'}</span></div>
-            <div className="site-body"><div className="site-location"><a className="site-code" href={'https://www.openstreetmap.org/way/'+focus.osm_way_id} target="_blank" rel="noreferrer">OpenStreetMap outline <ArrowUpRight size={12}/></a></div>
-              <h3>{focus.name}</h3><div className="site-address"><MapPin size={14}/>{p.neighborhood}, {p.city} · {p.country}</div>
+            <div className="site-body"><div className="site-location">{osmWay
+              ? <a className="site-code" href={'https://www.openstreetmap.org/way/'+osmWay} target="_blank" rel="noreferrer">OpenStreetMap outline <ArrowUpRight size={12}/></a>
+              : <span className="site-code">{p.coordinates.map(value=>value.toFixed(5)).join(', ')}</span>}</div>
+              <h3>{p.name}</h3><div className="site-address"><MapPin size={14}/>{p.neighborhood}, {p.city} · {p.country}</div>
               <div className="site-details"><div><span>Assumed usable area</span><b>{number(p.usable_area_m2,2)} <small>m²</small></b></div><div><span>Panel estimate</span><b>{p.panel_count} <small>× 400 W</small></b></div><div><span>Daily regional irradiation</span><b>{number(p.irradiation.reduce((sum,value)=>sum+value,0),2)} <small>kWh/m²</small></b></div><div><span>Observation date</span><b>{p.measurement_date}</b></div></div>
               <button className="source-link" onClick={()=>open('source')}><Database size={13}/><span>{p.source_name}</span><ArrowUpRight size={13}/></button>
               <button className="gold-action analyze-btn" disabled={busy} onClick={()=>analyze(4)}><ScanLine size={16}/>{busy?'Processing…':'Open solar calculation'}<ArrowRight size={16}/></button>

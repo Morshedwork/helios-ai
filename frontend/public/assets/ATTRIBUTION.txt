@@ -30,6 +30,9 @@ https://cloudless.eox.at/
 
 Japan aerial imagery from the Geospatial Information Authority of Japan (GSI).
 https://maps.gsi.go.jp/development/index.html
+setagaya-gsi-aerial.jpg stitches GSI seamlessphoto zoom 18 tiles, columns 232764–232765, rows 103258–103259.
+Setagaya House outline matches OpenStreetMap way 1541021202.
+https://www.openstreetmap.org/way/1541021202
 
 Geist Sans from Vercel, SIL Open Font License 1.1.
 https://github.com/vercel/geist-font

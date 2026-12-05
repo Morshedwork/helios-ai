@@ -108,7 +108,7 @@ function HalftoneSpace({paused,progressRef,property}){
           const u=(t*.42+progress*3)%1;ctx.fillStyle='#4b6458';ctx.beginPath();ctx.arc(lerp(startX,gx,u),lerp(startY,gy,u),2,0,Math.PI*2);ctx.fill();}
         ctx.strokeStyle=surfaceOpacity>.5?'#f4f5e7':'#4d6655';ctx.lineWidth=1;ctx.beginPath();ctx.arc(gx,gy,7+.8*Math.sin(t*2),0,Math.PI*2);ctx.stroke();
         ctx.fillStyle='#263c2f';ctx.beginPath();ctx.arc(gx,gy,2.4,0,Math.PI*2);ctx.fill();
-        ctx.font='10px monospace';const label=(settings.current.property?.city||'Manila').toUpperCase();const width=ctx.measureText(label).width;ctx.fillStyle='rgba(247,247,244,.92)';ctx.fillRect(gx+11,gy-9,width+12,17);ctx.fillStyle='#434f45';ctx.fillText(label,gx+16,gy+3);
+        ctx.font='10px monospace';const label=(settings.current.property?.city||'Tokyo').toUpperCase();const width=ctx.measureText(label).width;ctx.fillStyle='rgba(247,247,244,.92)';ctx.fillRect(gx+11,gy-9,width+12,17);ctx.fillStyle='#434f45';ctx.fillText(label,gx+16,gy+3);
         ctx.restore();
       }
     }
@@ -147,16 +147,24 @@ export default function Home({onExplore,state}){
   const root=useRef(null),sticky=useRef(null),progress=useRef(0),chapterId=useRef(0);
   const [paused,setPaused]=useState(false),[chapter,setChapter]=useState(0),[surfaceReady,setSurfaceReady]=useState(false);
   const data=chaptersFor(state),article=data[chapter];
-  function travel(index){
+  function travel(index,animate=true){
     const element=root.current,viewport=sticky.current;
     if(!element||!viewport)return;
     const top=element.getBoundingClientRect().top+scrollY;
     const distance=Math.max(1,element.offsetHeight-viewport.offsetHeight);
-    window.scrollTo({top:top+chapterStops[index]*distance,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    window.scrollTo({top:top+chapterStops[index]*distance,behavior:animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
   }
   useLayoutEffect(()=>{
     const rootNode=root.current,stage=sticky.current;
-    let frame=0,loaded=false;
+    let frame=0,linkFrame=0,loaded=false;
+    function openChapter(){
+      const [page,query]=location.hash.slice(1).split('?');
+      const name=new URLSearchParams(query).get('chapter');
+      const index=page==='home'&&name?chapterNames.findIndex(label=>label.toLowerCase()===name.toLowerCase()):-1;
+      if(index<0)return;
+      cancelAnimationFrame(linkFrame);
+      linkFrame=requestAnimationFrame(()=>{travel(index,false);measure();});
+    }
     function measure(){
       frame=0;const length=Math.max(1,rootNode.offsetHeight-stage.offsetHeight);
       const t=clamp(-rootNode.getBoundingClientRect().top/length);
@@ -172,8 +180,8 @@ export default function Home({onExplore,state}){
     }
     function schedule(){if(!frame)frame=requestAnimationFrame(measure);}
     const observer=new ResizeObserver(schedule);observer.observe(rootNode);observer.observe(stage);
-    window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);measure();
-    return()=>{observer.disconnect();cancelAnimationFrame(frame);window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);};
+    window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);window.addEventListener('hashchange',openChapter);measure();openChapter();
+    return()=>{observer.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(linkFrame);window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);window.removeEventListener('hashchange',openChapter);};
   },[]);
   return <main className="flight-journey" ref={root}>
     <div className={'home-page flight-sticky '+(chapter?'in-flight':'at-home')} ref={sticky} data-flight-chapter={chapterNames[chapter].toLowerCase()}>
@@ -186,7 +194,7 @@ export default function Home({onExplore,state}){
         <dl><dt>{article.measure[0]}</dt><dd>{article.measure[1]}</dd></dl>
         <a className="flight-open" href={'#'+article.link[1]}>{article.link[0]} <ArrowUpRight size={14}/></a>
       </section>}
-      {!chapter&&<><button className="start-descent" onClick={()=>travel(1)}><ArrowDown size={13}/>Scroll to fly</button><div className="home-bottom"><div className="home-tools"><a href="#map"><Globe2/>Earth map</a><a href="#fabric"><Layers3/>Energy digital twin</a><a href="#computing"><Cpu/>Compute scheduling</a><a href="#factory"><Workflow/>Policy verification</a></div></div></>}
+      {!chapter&&<><button className="start-descent" onClick={()=>travel(1)}><ArrowDown size={13}/>Scroll to fly</button><div className="home-bottom"><div className="home-tools"><a href="#map"><Globe2/>Tokyo house</a><a href="#fabric"><Layers3/>Energy digital twin</a><a href="#computing"><Cpu/>Compute scheduling</a><a href="#factory"><Workflow/>Policy verification</a></div></div></>}
       {chapter>0&&<div className="flight-nav-wrap"><div className="flight-nav-line"><i/></div><nav aria-label="Flight chapters" className="flight-nav">{chapterNames.map((name,i)=><button aria-label={'Fly to '+name.toLowerCase()} title={name} key={name} aria-current={i===chapter?'step':undefined} onClick={()=>travel(i)}><i/><span>{name}</span></button>)}</nav></div>}
       <button className="home-motion flight-motion" onClick={()=>setPaused(!paused)} aria-label={paused?'Play orbital animation':'Pause orbital animation'} title={paused?'Play orbital animation':'Pause orbital animation'}>{paused?<Play size={12}/>:<Pause size={12}/>}</button>
     </div>
