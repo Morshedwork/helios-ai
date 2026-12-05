@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tempfile
 import threading
+from collections import OrderedDict
+from contextvars import ContextVar
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -25,8 +27,50 @@ SCRIPT = PROJECT / "scripts" / "blender-rooftop.py"
 TOKYO_COMPONENTS = PROJECT / "frontend" / "public" / "assets" / "nasa-power-tokyo-2024-06-15.json"
 TIMEOUT_SECONDS = 90
 GROUND_ALBEDO = .20
-RENDER_LOCK = threading.Lock()
 LOGGER = logging.getLogger(__name__)
+MISSION_WAIT = ContextVar("mission_blender_wait", default=None)
+
+
+class _TraceWorker:
+    """Serialize Blender and publish the result before waking any waiting missions."""
+
+    def __init__(self):
+        self.ready = threading.Condition()
+        self.busy = False
+        self.waiting = 0
+        self.results = OrderedDict()
+
+    def trace(self, key):
+        with self.ready:
+            if key not in self.results and (self.busy or self.waiting):
+                on_wait = MISSION_WAIT.get()
+                if on_wait is None:
+                    raise BlenderAnalysisError("A Blender analysis is already running. Retry after it finishes.", 409)
+                self.waiting += 1
+                try:
+                    on_wait()
+                    if not self.ready.wait_for(lambda: key in self.results or not self.busy, timeout=TIMEOUT_SECONDS + 15):
+                        raise BlenderAnalysisError("The mission timed out waiting for the rooftop analysis worker.", 504)
+                finally:
+                    self.waiting -= 1
+            if key in self.results:
+                self.results.move_to_end(key)
+                return self.results[key]
+            self.busy = True
+        try:
+            result = _run_trace(*key)
+            with self.ready:
+                self.results[key] = result
+                if len(self.results) > 32:
+                    self.results.popitem(last=False)
+            return result
+        finally:
+            with self.ready:
+                self.busy = False
+                self.ready.notify_all()
+
+
+TRACE_WORKER = _TraceWorker()
 
 
 class BlenderAnalysisError(RuntimeError):
@@ -83,14 +127,10 @@ def trace_roof(parameters, runtime):
     executable = blender_executable()
     serialized = json.dumps(parameters, sort_keys=True, allow_nan=False, separators=(",", ":"))
     revision = (executable.stat().st_mtime_ns, SCRIPT.stat().st_mtime_ns)
-    return _trace_cached(executable, revision, serialized, Path(runtime).resolve())
+    return TRACE_WORKER.trace((executable, revision, serialized, Path(runtime).resolve()))
 
 
-@lru_cache(maxsize=32)
-def _trace_cached(executable, revision, serialized, runtime):
-    """Reuse successful ray coverage for identical geometry, sun directions and worker versions."""
-    if not RENDER_LOCK.acquire(blocking=False):
-        raise BlenderAnalysisError("A Blender analysis is already running. Retry after it finishes.", 409)
+def _run_trace(executable, revision, serialized, runtime):
     try:
         with tempfile.TemporaryDirectory(prefix="blender-", dir=runtime) as scratch:
             directory = Path(scratch)
@@ -117,8 +157,15 @@ def _trace_cached(executable, revision, serialized, runtime):
     except (OSError, ValidationError) as error:
         LOGGER.warning("Blender rooftop worker did not produce a usable result: %s", error)
         raise BlenderAnalysisError("Blender did not return a usable roof analysis. Check the Blender installation and retry.") from error
+
+
+def analyze_mission_rooftop(property_data, settings, runtime, on_wait):
+    """A mission can wait for an active preview; direct HTTP previews keep their immediate busy response."""
+    token = MISSION_WAIT.set(on_wait)
+    try:
+        return analyze_rooftop(property_data, settings, runtime)
     finally:
-        RENDER_LOCK.release()
+        MISSION_WAIT.reset(token)
 
 
 def sun_position(day, latitude, longitude, hour, synthetic=False):

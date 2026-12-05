@@ -99,7 +99,14 @@ class Objective(Input):
     planning: PlanningMode = "auto"
     rooftop_physics: bool = False
     mission: bool = False
+    demonstrate_repair: Annotated[bool, Field(strict=True)] = False
     site_id: Annotated[str, Field(min_length=1, max_length=120)] | None = None
+
+    @model_validator(mode="after")
+    def validate_repair_demonstration(self):
+        if self.demonstrate_repair and not self.mission:
+            raise ValueError("A repair demonstration requires a site mission.")
+        return self
 
 
 class NetworkConditions(Input):

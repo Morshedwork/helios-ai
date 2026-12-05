@@ -13,7 +13,7 @@ const proportion=v=>finite(v)?pct(v*100,2):'—';
 const when=v=>{const date=new Date(v);return v&&Number.isFinite(date.getTime())?date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'—';};
 const text=v=>typeof v==='string'&&v.trim()?v:null;
 const data=v=>v?.output??v??null;
-const toolsForVerification=new Set(['pytest','inspect_failure_report','apply_validated_policy_template','evaluate_candidate','promote_policy']);
+const toolsForVerification=new Set(['write_policy_candidate','pytest','inspect_failure_report','apply_validated_policy_template','evaluate_candidate','promote_policy']);
 const validLink=url=>typeof url==='string'&&/^https?:\/\//i.test(url);
 const editorFields=[
   {key:'capex_jpy_per_kw',label:'Installation cost',unit:'JPY / kWp',min:.01},
@@ -236,9 +236,10 @@ function Verification({report}) {
     if(e.tool==='apply_validated_policy_template')return <><p>{e.decision}</p>{e.output?.version&&<small>Repaired candidate <code>{e.output.version}</code></small>}</>;
     return e.decision?<p>{e.decision}</p>:null;
   }
-  return <section className="mr-section" aria-labelledby="mr-qa-title">
+  return <section className="mr-section mr-qa-section" aria-labelledby="mr-qa-title">
     <div className="mr-section-heading"><div><p className="mr-eyebrow">Agent receipts</p><h2 id="mr-qa-title">Policy verification and release</h2></div>
       {deployed&&<span className="mr-date">Deployed candidate <b>{deployed}</b></span>}</div>
+    {run.demonstrate_repair&&<p className="mr-note">This mission staged a battery-charging error in a candidate policy to exercise the repair workflow.</p>}
     <p className="mr-qa-summary">{repairs.length>0&&fails.length>0?
       'The first failed checks blocked release. The repair agent revised the candidate'+(passed&&passed.id>repairs.at(-1).id?', then independent tests passed.':'.'):
       passed?'Independent policy checks passed for this run.':run.error||run.decision||'Review the recorded operations below.'}</p>
@@ -258,7 +259,7 @@ export default function MissionReport({report,onBack}) {
   useEffect(()=>{
     if(!report)return;
     let changed=[];
-    const before=()=>{changed=[...root.current.querySelectorAll('.mr-annual:not([open]),.mr-assumptions:not([open])')];for(const el of changed)el.open=true;};
+    const before=()=>{changed=[...root.current.querySelectorAll('.mr-annual:not([open]),.mr-assumptions:not([open]),.mr-event-list:not([open])')];for(const el of changed)el.open=true;};
     const after=()=>{for(const el of changed)el.open=false;changed=[];};
     window.addEventListener('beforeprint',before);window.addEventListener('afterprint',after);
     return ()=>{window.removeEventListener('beforeprint',before);window.removeEventListener('afterprint',after);};
@@ -269,6 +270,8 @@ export default function MissionReport({report,onBack}) {
   const coordinates=Array.isArray(site.coordinates)&&site.coordinates.length>=2&&site.coordinates.slice(0,2).every(finite)?site.coordinates.slice(0,2).map(v=>v.toFixed(5)).join(', '):null;
   return <main className="mission-report" ref={root} aria-label="Mission report" data-run={run.id} data-site={site.id}>
     <div className="mr-toolbar"><button className="mr-back" type="button" onClick={onBack}><ArrowLeft size={15}/> Agent Factory</button>
+      <a className="mr-back" href={'#factory?house='+encodeURIComponent(run.id)}>Explore house to grid</a>
+      <a className="mr-back" href={'#factory?replay='+encodeURIComponent(run.id)}>Watch agent workflow</a>
       <button type="button" className="mr-print" onClick={()=>window.print()}><Download size={14}/> Print report</button></div>
     <article className="mr-sheet">
       <header className="mr-hero"><div className="mr-masthead"><span>Mission report</span><span className="mr-run-outcome" data-success={done}>{done?<Check size={14}/>:<CircleAlert size={14}/>} {done?'Mission complete':run.status==='failed'?'Mission stopped':'Recorded mission'}</span></div>

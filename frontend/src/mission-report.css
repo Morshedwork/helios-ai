@@ -149,3 +149,20 @@
   .mr-section-heading,.mr-section h3 {break-after:avoid;}
   .mr-toolbar,.mr-editor,.mr-year-control {display:none;}
 }
+@media print {
+  @page {
+    @bottom-left {content:"HELIOS · Mission report";font:8pt sans-serif;color:#576453;}
+    @bottom-right {content:counter(page) " / " counter(pages);font:8pt sans-serif;color:#576453;}
+  }
+  body:has(.mission-report) .operations-wrap,.mr-sheet,.mr-section {background:white;}
+  .mr-qa-section {break-before:page;}
+  .mr-section-heading {margin-bottom:14px;}
+  .mr-operations-grid {margin-top:15px;}
+  .mr-note {margin:7px 0;}
+  .mr-table-scroll table {font-size:9px;}
+  .mr-chart svg text {font-size:15px;}
+  .mr-event-list {margin-top:14px;}
+  .mr-event-list .mr-table-scroll table {font-size:10px;}
+  .mr-event-list .mr-table-scroll :is(th,td) {padding:5px 4px;}
+  .mr-event-list .mr-table-scroll thead {display:table-header-group;}
+}

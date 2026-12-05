@@ -99,3 +99,6 @@
   .site-callout span {font-size:9px;}
 }
 .block-latest-report {display:inline-flex;align-items:center;gap:5px;margin-top:12px;color:#375945;font-size:12px;text-decoration:underline;text-underline-offset:3px;}
+.block-repair-option {display:flex;align-items:flex-start;gap:9px;margin:12px 0;font-size:13px;font-weight:600;cursor:pointer;}
+.block-repair-option input {width:14px;height:14px;margin:2px 0 0;flex-shrink:0;accent-color:#48674d;}
+.block-repair-option small {display:block;margin-top:3px;font-size:12px;font-weight:400;line-height:1.4;color:var(--muted);}

@@ -367,7 +367,8 @@ class Workspace:
         candidate.update(attempts=0, diagnosis="Deliberate fault injection awaiting independent verification.")
         self.update(factory=candidate)
         self.event("orchestrator","Stage deliberate charging-accounting fault","write_policy_candidate",{},
-                   {"candidate":candidate["candidate_version"], "preview":candidate["preview"]},"Run independent checks.",start)
+                   {"candidate":candidate["candidate_version"], "deployed_version":candidate["deployed_version"],
+                    "preview":candidate["preview"]},"Run independent checks.",start)
         return self.test()
 
     def repair(self):
@@ -433,7 +434,7 @@ class Workspace:
         return {**conditions, "solar_profile": modeled, "solar_kwh": sum(modeled)}
 
     def review_rooftop_physics(self, prop, *, infer_orientation=False):
-        from .blender_analysis import BlenderAnalysisError, analyze_rooftop
+        from .blender_analysis import BlenderAnalysisError, analyze_mission_rooftop
 
         start = time.perf_counter()
         settings = BlenderAnalysis()
@@ -448,12 +449,18 @@ class Workspace:
         site = {key: prop[key] for key in ("city", "date", "coordinates", "area_m2", "capacity_kw")}
         request = {**site, **settings.model_dump(), "footprint_id": prop.get("footprint_id"),
                    "geometry_source": prop["geometry_source"]}
+        def waiting():
+            self.update(run={**self.state["run"], "progress": "Waiting for the active rooftop trace to finish."})
+
         try:
-            report = analyze_rooftop(prop, settings, self.root)
+            report = analyze_mission_rooftop(prop, settings, self.root, waiting)
         except BlenderAnalysisError as error:
             self.event("space", "Calculate rooftop solar physics", "blender_rooftop_physics", request,
                        {"error": str(error)}, "The requested Blender calculation failed.", start, "failed")
             raise
+        finally:
+            if "progress" in self.state["run"]:
+                self.update(run={key: value for key, value in self.state["run"].items() if key != "progress"})
         report.setdefault("orientation_basis", orientation)
         physics = self.event("space", "Calculate rooftop solar physics", "blender_rooftop_physics", request, report,
                              "Pass the modeled 24-hour generation profile to Energy Optimization.", start)
@@ -545,7 +552,7 @@ class Workspace:
                     "import_limit_kw": controls["import_limit_kw"], "export_limit_kw": controls["export_limit_kw"]},
                    {"cases": cases}, decision, start)
 
-    def workflow(self, objective, planning="auto", rooftop_physics=False, mission=False):
+    def workflow(self, objective, planning="auto", rooftop_physics=False, mission=False, demonstrate_repair=False):
         prop = self.state["property"]
         assessed_now = not self.state["analyzed"]
         if assessed_now:
@@ -615,10 +622,15 @@ class Workspace:
         if mission:
             self.assess_compute_resilience()
             self.mission_phase("verify")
-        self.test()
+        if demonstrate_repair:
+            self.inject()  # Stages the candidate and runs its independent checks; repair consumes that exact report.
+        else:
+            self.test()
         return self.repair()
 
-    def start(self, objective, planning="auto", rooftop_physics=False, *, mission=False, site_id=None):
+    def start(self, objective, planning="auto", rooftop_physics=False, *, mission=False, site_id=None, demonstrate_repair=False):
+        if demonstrate_repair and not mission:
+            raise ValueError("A repair demonstration requires a site mission.")
         if not self.operation.acquire(blocking=False):
             raise BusyError("Another project action is already running.")
         try:
@@ -628,7 +640,7 @@ class Workspace:
             run = {"id":uuid4().hex, "status":"running","started_at":satellite.now(),"objective":objective,
                    "planning":planning, "rooftop_physics": rooftop_physics}
             if mission:
-                run.update(mission=True, phase="site", site={
+                run.update(mission=True, phase="site", demonstrate_repair=demonstrate_repair, site={
                     key: site.get(key) for key in ("id", "city", "name", "coordinates", "footprint_id")
                 })
             self.update(run=run)
@@ -638,7 +650,7 @@ class Workspace:
 
         def execute():
             try:
-                verified = self.workflow(objective, planning, rooftop_physics, mission)
+                verified = self.workflow(objective, planning, rooftop_physics, mission, demonstrate_repair)
                 outcome = {"status": "completed" if verified else "failed",
                            "decision": "Policy deployed." if verified else "Verification or dispatch gate blocked release."}
             except Exception as error:

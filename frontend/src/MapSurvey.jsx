@@ -68,6 +68,7 @@ function MissionPanel({state, siteId, busy, starting, error, onStart}) {
       {!active && <button className="small-outline" type="button" disabled={busy || starting || state.run.status === 'running'} onClick={onStart}>
         <Workflow size={14} aria-hidden="true"/>{starting ? 'Starting mission…' : run ? 'Run mission again' : 'Run site mission'}
       </button>}
+      {run?.id&&!active&&<a className="map-mission-link" href={'#factory?house='+encodeURIComponent(run.id)}>Explore house to grid</a>}
       {run?.id && <a className="map-mission-link" href={'#factory?'+(active?'follow=':'report=')+encodeURIComponent(run.id)}>{active?'Follow in Agent Factory':'Read mission report'} <ArrowUpRight size={13} aria-hidden="true"/></a>}
     </div>
     {events.length > 0 && <ul className="map-mission-events" aria-label="Recent agent activity">{events.map(event => <li key={event.id}>
@@ -174,7 +175,7 @@ export default function MapSurvey({state, mutate}) {
     }
   }
 
-  async function startMission(openFactory=false) {
+  async function startMission(openFactory=false,demonstrateRepair=false) {
     if (inFlight.current || activeRun) return;
     inFlight.current = true;
     setMissionStarting(true);
@@ -182,6 +183,7 @@ export default function MapSurvey({state, mutate}) {
     try {
       const result=await mutate('/api/agents/run', {
         mission: true,
+        demonstrate_repair: demonstrateRepair,
         planning: 'deterministic',
         site_id: focus.id,
         rooftop_physics: property.footprint_id != null,
@@ -255,7 +257,7 @@ export default function MapSurvey({state, mutate}) {
             blockMode={blockMode} onViewChange={showView} blockActions={blockActions} onBlockReady={setBlockInfo} onBuilding={setSelectedBuilding}/>
         </Suspense>}
       {blockMode?<BlockInspector info={blockInfo} selected={selectedBuilding} sunlight={selectedSunlight} actions={blockActions} hour={hour}
-        onHour={setHour} onOpenHouse={()=>showView('3d')} onStartMission={()=>startMission(true)} missionStarting={missionStarting}
+        onHour={setHour} onOpenHouse={()=>showView('3d')} onStartMission={demo=>startMission(true,demo)} missionStarting={missionStarting}
         run={state.run} siteId={focus.id} busy={calculating} missionError={missionError}/>:
       <aside className="map-survey-inspector" ref={calculation} tabIndex={-1} aria-label="Solar calculation and site mission">
         <MapSolarInspector property={property} focus={focus} phase={phase} running={calculating || activeRun || missionStarting}

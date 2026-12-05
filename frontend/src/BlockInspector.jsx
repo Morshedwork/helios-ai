@@ -1,7 +1,8 @@
-import React from 'react';
+import React,{useState} from 'react';
 import {ArrowUpRight,Building2,Focus,Layers3,Sun,Workflow} from 'lucide-react';
 
 export default function BlockInspector({info,selected,sunlight,actions,hour,onHour,onOpenHouse,onStartMission,missionStarting,run,siteId,busy,missionError}) {
+  const [demonstrateRepair,setDemonstrateRepair]=useState(true);
   const records=info?.records||[];
   const selectedRoof=String(selected?.roofBasis||'').toLowerCase().includes('lidar');
   const lidarCount=records.filter(r=>String(r.roofBasis).toLowerCase().includes('lidar')).length;
@@ -37,8 +38,11 @@ export default function BlockInspector({info,selected,sunlight,actions,hour,onHo
       {Number.isFinite(sunlight)&&<dl className="block-dimensions"><div><dt>Unshaded roof sunlight this hour</dt><dd>{sunlight.toFixed(3)} kWh/m²</dd></div></dl>}
     </section>
     <section className="block-mission"><h3 className="block-section-heading"><Workflow size={16}/>Setagaya House mission</h3>
+      {run?.status!=='running'&&<label className="block-repair-option"><input type="checkbox" checked={demonstrateRepair}
+        disabled={busy||missionStarting} onChange={e=>setDemonstrateRepair(e.target.checked)}/>
+        <span>Demonstrate a policy repair<small>Stage a charging error for the agents to detect, repair and retest.</small></span></label>}
       {run?.status==='running'&&run.site?.id===siteId?<a className="block-mission-run" href={'#factory?site=setagaya&follow='+encodeURIComponent(run.id)}>Follow the live agents <ArrowUpRight size={15}/></a>:
-        <button className="block-mission-run" onClick={onStartMission} disabled={busy||missionStarting||run?.status==='running'}>{missionStarting?'Starting mission…':run?.status==='running'?'Another mission is running':'Run and watch agents'} <ArrowUpRight size={15}/></button>}
+        <button className="block-mission-run" onClick={()=>onStartMission(demonstrateRepair)} disabled={busy||missionStarting||run?.status==='running'}>{missionStarting?'Starting mission…':run?.status==='running'?'Another mission is running':'Run and watch agents'} <ArrowUpRight size={15}/></button>}
       <div className="block-mission-links"><a href="#factory?site=setagaya">Open Agent Factory</a><button onClick={onOpenHouse}>Inspect solar array</button></div>
       {['completed','failed'].includes(run?.status)&&run.site?.id===siteId&&<a className="block-latest-report" href={'#factory?report='+encodeURIComponent(run.id)}>View last mission report <ArrowUpRight size={13}/></a>}
       {missionError&&<p role="alert">{missionError}</p>}

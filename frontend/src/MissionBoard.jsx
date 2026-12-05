@@ -10,7 +10,7 @@ const stages = [
 ];
 const siteTools = new Set(['write_requirements', 'regional_resource_assessment', 'blender_rooftop_physics',
   'simulate_rooftop_physics_dispatch', 'audit_rooftop_physics_dispatch']);
-const verificationTools = new Set(['pytest', 'inspect_failure_report', 'apply_validated_policy_template',
+const verificationTools = new Set(['write_policy_candidate', 'pytest', 'inspect_failure_report', 'apply_validated_policy_template',
   'evaluate_candidate', 'promote_policy']);
 const stageDwellMs = 1150;
 const stepLabels = {active: 'Working', complete: 'Done', stopped: 'Stopped', skipped: 'Skipped', waiting: 'Waiting'};
@@ -26,6 +26,7 @@ const taskLabels = {
   audit_neighborhood_ledger: 'Checked power use across the neighborhood',
   compare_compute_scenarios: 'Tested the schedule with less sunlight',
   pytest: 'Ran independent checks',
+  write_policy_candidate: 'Staged a charging error in the candidate policy',
   inspect_failure_report: 'Looked for the cause of a failed check',
   apply_validated_policy_template: 'Repaired the battery calculation',
   evaluate_candidate: 'Checked whether the plan could be released',

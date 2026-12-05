@@ -1,0 +1,12 @@
+.agent-chat { max-width: 880px; margin: 0 auto; padding: clamp(16px, 4vw, 44px); }
+.agent-chat h1 { margin: 4px 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.05em; }
+.agent-chat header p { color: var(--muted); margin-block: 6px; }
+.agent-chat-thread { min-height: 270px; max-height: 62vh; overflow: auto; margin-top: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); }
+.agent-chat-message, .agent-chat-progress { padding: 12px; background: var(--surface); border-radius: 8px; max-width: 85%; overflow-wrap: anywhere; }
+.agent-chat-message[data-role="You"] { align-self: flex-end; background: var(--good-bg); }
+.agent-chat-message p, .agent-chat-progress p { margin: 5px 0 0; line-height: 1.5; }
+.agent-chat-prompts, .agent-chat-actions, .agent-chat-compose { display: flex; gap: 8px; flex-wrap: wrap; }
+.agent-chat-compose { margin-top: 10px; flex-wrap: nowrap; }
+.agent-chat-compose input { flex: 1; min-width: 0; background: var(--sheet); color: var(--ink); border: 1px solid var(--edge); border-radius: 9px; padding: 12px; }
+.agent-chat-compose button { flex: none; }
+.agent-chat-progress a { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; text-decoration: underline; }

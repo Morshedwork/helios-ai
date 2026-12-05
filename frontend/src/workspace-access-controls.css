@@ -29,6 +29,9 @@
 #root .home-cta .home-inspect { background: transparent; border: 1px solid #a6ae9e; color: inherit; box-shadow: none; }
 #root .home-cta .home-inspect:hover { background: #808c7820; }
 #root .home-cta button:disabled { cursor: wait; opacity: .68; }
+#root .home-cta.home-mission-cta { justify-content: center; }
+#root .home-cta.home-mission-cta .home-inspect { background: #f7f7f4; }
+#root .home-cta.home-mission-cta .home-inspect:hover { background: var(--surface-hover); }
 
 @media (max-width: 970px) { #root .header-end .connection { display: none; } }
 @media (max-width: 760px) {

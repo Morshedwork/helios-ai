@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, SecretStr
 
@@ -175,10 +175,10 @@ def create_app(data_dir=None):
         return edge_ip or (request.client.host if request.client else "local")
 
     @app.post("/api/hackathon")
-    def start_hackathon(request: Request):
+    def start_hackathon(request: Request, surveyed: bool = False):
         app.state.portal.throttle(visitor(request), "hackathon")
         try:
-            return app.state.hackathon.start()
+            return app.state.hackathon.start(surveyed=surveyed)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 
@@ -189,17 +189,34 @@ def create_app(data_dir=None):
         return mission
 
     @app.get("/api/hackathon/{mission_id}")
-    def read_hackathon(mission_id: str):
-        return mission_for(mission_id).snapshot()
-
-    @app.post("/api/hackathon/{mission_id}/activate")
-    def activate_hackathon(mission_id: str):
+    def read_hackathon(mission_id: str, after: int = -1, status: str = ""):
         mission = mission_for(mission_id)
+        snapshot = mission.snapshot_if_changed(after, status)
+        if snapshot is None:
+            return Response(status_code=204)
+        return snapshot
+
+    def mission_action(mission, action, **options):
         try:
-            mission.activate()
+            action(**options)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
         return mission.snapshot()
+
+    @app.post("/api/hackathon/{mission_id}/activate")
+    def activate_hackathon(mission_id: str, hold_feeder: bool = False):
+        mission = mission_for(mission_id)
+        return mission_action(mission, mission.activate, hold_feeder=hold_feeder)
+
+    @app.post("/api/hackathon/{mission_id}/weather")
+    def cloud_front(mission_id: str):
+        mission = mission_for(mission_id)
+        return mission_action(mission, mission.apply_cloud_front)
+
+    @app.post("/api/hackathon/{mission_id}/feeder")
+    def change_feeder(mission_id: str):
+        mission = mission_for(mission_id)
+        return mission_action(mission, mission.amend_feeder)
 
     @app.get("/api/session")
     def get_session(request: Request):
@@ -314,7 +331,7 @@ def create_app(data_dir=None):
     def run(workspace: CurrentWorkspace, payload: Objective = Objective()):
         return workspace.start(
             payload.objective, payload.planning, payload.rooftop_physics,
-            mission=payload.mission, site_id=payload.site_id,
+            mission=payload.mission, site_id=payload.site_id, demonstrate_repair=payload.demonstrate_repair,
         )
 
     @app.get("/api/agents/reports")

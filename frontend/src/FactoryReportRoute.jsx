@@ -4,17 +4,19 @@ import {workspaceFetch} from './workspace-api';
 import './operations.css';
 
 const MissionReport=lazy(()=>import('./MissionReport'));
+const GuidedFactory=lazy(()=>import('./FactorySiteView').then(m=>({default:m.GuidedFactory})));
+const HouseSystem=lazy(()=>import('./HouseSystem'));
 const reportHref=id=>'#factory?report='+encodeURIComponent(id);
 const dateLabel=date=>date?new Date(date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'';
 
-export default function FactoryReportRoute({runId}){
+export default function FactoryReportRoute({runId,replay,house,property,agents}){
   const [resource,setResource]=useState(null),[attempt,setAttempt]=useState(0);
   const history=runId==='history';
   useEffect(()=>{
     window.scrollTo({top:0,behavior:'instant'});
     const title=document.title;document.title=(history?'Mission reports':'Mission report')+' · Helios';
     return ()=>{if(document.title.endsWith(' · Helios')&&document.title.startsWith('Mission report'))document.title=title;};
-  },[runId,history]);
+  },[runId,history,replay]);
   useEffect(()=>{
     const abort=new AbortController();
     const path=history?'/api/agents/reports':'/api/agents/runs/'+encodeURIComponent(runId)+'/report';
@@ -32,7 +34,7 @@ export default function FactoryReportRoute({runId}){
   const back=()=>{location.hash='factory';};
   if(loaded?.data&&!history){
     return <Suspense fallback={<main className="ops"><p role="status">Opening the mission analysis…</p></main>}>
-      <MissionReport key={runId} report={loaded.data} onBack={back}/>
+      {house?<HouseSystem key={runId} report={loaded.data} property={property?.id===loaded.data.site.id?property:loaded.data.site}/>:replay?<GuidedFactory key={runId} run={loaded.data.run} events={loaded.data.events} agents={agents} property={property?.id===loaded.data.site.id?property:loaded.data.site}/>:<MissionReport key={runId} report={loaded.data} onBack={back}/>}
     </Suspense>;
   }
   return <main className="ops report-archive">

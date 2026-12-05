@@ -157,6 +157,7 @@ export function Factory({state,mutate,refresh,notify,navigate}){
   const [objective,setObjective]=useState('Coordinate solar production, household loads and flexible GPU jobs within grid limits.');
   const [planning,setPlanning]=useState('auto');
   const [rooftopPhysics,setRooftopPhysics]=useState(null);
+  const [demonstrateRepair,setDemonstrateRepair]=useState(false);
   const roofPhysicsEnabled=rooftopPhysics??(state.property.footprint_id!=null);
   const activeRoof=state.network?.resource?.selected_roof?.id===state.property.id;
   const [reportId,setReportId]=useState('latest');
@@ -207,9 +208,13 @@ export function Factory({state,mutate,refresh,notify,navigate}){
         <input type="checkbox" checked={roofPhysicsEnabled} disabled={disabled} onChange={e=>setRooftopPhysics(e.target.checked)}/>
         <span>Run Blender rooftop physics <small className="op-fine">Use the roof’s footprint, inferred orientation, and modeled shadows in dispatch.</small></span>
       </label>
+      <label className="op-physics-option">
+        <input type="checkbox" checked={demonstrateRepair} disabled={disabled} onChange={e=>setDemonstrateRepair(e.target.checked)}/>
+        <span>Demonstrate a policy repair <small className="op-fine">Stage a charging error and follow the independent test, repair and retest.</small></span>
+      </label>
       {planner?.status==='invalid_configuration'&&<small className="op-fine">Check the planner settings in the server .env.</small>}
       {planner?.status==='local'&&<small className="op-fine">No API models configured. Reviews run locally.</small>}
-      <div className="op-action-row"><button className="gold-action" disabled={disabled||!objective.trim()} onClick={()=>perform('run','/api/agents/run',{objective:objective.trim(),planning,rooftop_physics:roofPhysicsEnabled,mission:true,site_id:state.property.id})}>
+      <div className="op-action-row"><button className="gold-action" disabled={disabled||!objective.trim()} onClick={()=>perform('run','/api/agents/run',{objective:objective.trim(),planning,rooftop_physics:roofPhysicsEnabled,demonstrate_repair:demonstrateRepair,mission:true,site_id:state.property.id})}>
         {active||action.busy==='run'?<RadioTower size={14}/>:<Play size={14}/>}
         {active?'Agents running…':action.busy==='run'?'Launching mission…':'Run autonomous agents'}
       </button></div>

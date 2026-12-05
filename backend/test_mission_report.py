@@ -7,6 +7,7 @@ from copy import deepcopy
 import pytest
 
 from . import blender_analysis, mission_report
+from .models import Objective
 from .test_api import api, mutate, trace_fixture
 
 
@@ -14,11 +15,16 @@ def test_completed_report_preserves_site_and_recalculates_only_the_scenario(api,
     monkeypatch.setattr(blender_analysis, "trace_roof", trace_fixture)
     prop = api.get("/api/state").json()["property"]
     assert api.get("/api/agents/reports").json()["reports"] == []
-    mutate(api, "/api/factory/inject-fault")
+    assert Objective().demonstrate_repair is False
+    assert api.post("/api/agents/run", json={"demonstrate_repair": True}).status_code == 422
+    baseline = api.post("/api/factory/repair", json={}, timeout=180)
+    assert baseline.status_code == 200
+    prior = baseline.json()["factory"]["deployed_version"]
+    assert prior
     run = mutate(api, "/api/agents/run", {"mission": True, "site_id": prop["id"],
-                                         "planning": "deterministic", "rooftop_physics": True})["run"]
+                                         "demonstrate_repair": True, "planning": "deterministic", "rooftop_physics": True})["run"]
     route = f"/api/agents/runs/{run['id']}/report"
-    deadline = time.monotonic() + 90
+    deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
         receipt = api.get(route)
         if receipt.status_code == 200:
@@ -29,6 +35,7 @@ def test_completed_report_preserves_site_and_recalculates_only_the_scenario(api,
     report = receipt.json()
     assert report["capture"] == "mission_completion"
     assert report["run"]["status"] == "completed" and report["run"]["finished_at"]
+    assert report["run"]["demonstrate_repair"] is True
     assert report["site"]["building_id"] == prop["roof_model"]["building_id"]
     assert report["site"]["roof_fit"]["facet_count"] == 4
     assert report["solar"]["annual_estimate_kwh"] == prop["annual_generation_kwh"]
@@ -36,6 +43,14 @@ def test_completed_report_preserves_site_and_recalculates_only_the_scenario(api,
     assert len(report["solar"]["blender"]["hours"]) == 24 and report["dispatch"]["audit"]["passed"]
     assert report["verification"]["failed_tests"][0]["failures"][0]["expected"] == 8
     assert report["verification"]["passed_tests"][-1]["exit_code"] == 0 and report["verification"]["repair"]["diff"]
+    tools = [e["tool"] for e in report["events"]]
+    staged = next(e for e in report["events"] if e["tool"] == "write_policy_candidate")
+    assert staged["output"]["deployed_version"] == prior and staged["output"]["candidate"] != prior
+    assert tools.index("compare_compute_scenarios") < tools.index("write_policy_candidate")
+    assert [e["tool"] for e in report["events"] if e["tool"] in {
+        "write_policy_candidate", "pytest", "apply_validated_policy_template", "promote_policy",
+    }] == ["write_policy_candidate", "pytest", "apply_validated_policy_template", "pytest", "promote_policy"]
+    assert report["verification"]["deployed_version"] not in {prior, staged["output"]["candidate"]}
     assert report["compute"]["schedule"]["completed_gpu_hours"] and report["verification"]["deployed_version"]
     detail = report["dispatch"]["physical"]["modeled"]
     assert report["investment_basis"]["self_consumption_fraction"] == pytest.approx(detail["direct"] / detail["generation"])

@@ -1,0 +1,97 @@
+.live-site-scene {
+  --ls-ink:#f0f5f2;
+  --ls-muted:#b7c9c7;
+  --ls-accent:#b0f4cc;
+  --ls-glass:rgba(7,20,27,.92);
+  position:relative;
+  height:100%;
+  min-height:405px;
+  isolation:isolate;
+  overflow:hidden;
+  container-type:inline-size;
+  background:#16252a;
+  color:var(--ls-ink);
+  font-family:inherit;
+}
+.ls-surface,.ls-aerial,.ls-energy-render,.ls-map-ink,.ls-energy-ink,.ls-loading {position:absolute;inset:0}
+.ls-aerial {background:#23373b;z-index:0;outline:none}
+.ls-aerial:focus-visible {outline:2px solid var(--ls-accent);outline-offset:-3px}
+.ls-aerial-image {filter:contrast(1.075) saturate(.82) brightness(.92)}
+.ls-map-ink,.ls-energy-ink {pointer-events:none;background:linear-gradient(180deg,rgba(5,15,18,.34),transparent 22%,transparent 63%,rgba(4,13,18,.56))}
+.ls-map-ink {box-shadow:inset 0 0 70px #06121828}
+.ls-view-tools,.ls-camera-tools,.ls-assets {
+  z-index:3;position:absolute;display:flex;align-items:stretch;background:var(--ls-glass);
+  border:1px solid #f4fff123;box-shadow:0 2px 14px #0003;backdrop-filter:blur(12px);
+}
+.ls-view-tools {left:18px;top:17px;border-radius:8px;padding:3px;gap:2px}
+.ls-view-tools button,.ls-camera-tools button,.ls-assets button,.ls-map-caption button {
+  font:inherit;color:var(--ls-ink);border:0;margin:0;cursor:pointer;display:inline-flex;
+  align-items:center;justify-content:center;background:none;line-height:1.2;
+}
+.ls-view-tools button,.ls-assets button {gap:6px;padding:8px 12px;border-radius:5px;font-size:12px;font-weight:550}
+.ls-view-tools button[aria-pressed=true] {color:#102123;background:#e6efea}
+.ls-view-tools button:disabled {color:#a8b3b3;opacity:.6;cursor:default}
+.ls-view-tools button:hover:not([aria-pressed=true]):enabled,.ls-camera-tools button:hover,.ls-assets button:hover:not([aria-pressed=true]){
+  background:#284149
+}
+.live-site-scene button:focus-visible,.ls-footprint:focus-visible {outline:2px solid #8cf0d0;outline-offset:2px}
+.ls-camera-tools {right:17px;top:50%;transform:translateY(-50%);flex-direction:column;padding:2px;border-radius:7px}
+.ls-camera-tools button {width:34px;height:34px;border-radius:4px}
+.ls-camera-tools button+button {border-top:1px solid #e7f6ed1a}
+.ls-camera-tools svg {width:17px;height:17px}
+.ls-footprint {cursor:pointer;stroke-linejoin:round}
+.ls-footprint:focus-visible {stroke:white;stroke-width:4px}
+.ls-footprint.is-focused {filter:drop-shadow(0 1px 3px #05241d99)}
+.ls-aerial .leaflet-tooltip.ls-pin-label {
+  background:#0d302beF;color:#d6ffe8;border:1px solid #98e5bfa3;border-radius:4px;
+  padding:5px 9px;font:600 11px/1.1 inherit;letter-spacing:.015em;box-shadow:0 3px 15px #03140d45;
+}
+.ls-aerial .leaflet-tooltip-top.ls-pin-label::before {border-top-color:#9ad6b9}
+.ls-coordinates,.ls-map-base,.ls-model-origin {font:10px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace}
+.ls-coordinates {position:absolute;top:25px;right:18px;color:white;text-shadow:0 1px 4px #000,0 1px 9px #000}
+.ls-map-caption,.ls-energy-caption {
+  position:absolute;bottom:44px;left:18px;z-index:1;display:flex;align-items:flex-start;flex-direction:column;
+  padding:12px 14px 13px;background:var(--ls-glass);border:1px solid #d7eee22e;
+  border-left:2px solid var(--ls-accent);border-radius:2px 6px 6px 2px;box-shadow:0 5px 20px #0002;
+}
+.ls-map-caption>b,.ls-energy-caption>b {font-size:clamp(19px,2.3vw,28px);font-weight:550;letter-spacing:-.055em;line-height:1.2;margin:5px 0}
+.ls-data-label {display:flex;align-items:center;gap:6px;color:var(--ls-accent);font:10px/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;text-transform:uppercase;letter-spacing:.07em}
+.ls-data-label i {width:5px;height:5px;border-radius:50%;background:currentColor}
+.ls-site-numbers,.ls-energy-caption>span:last-child {font-size:12px;line-height:1.4;color:#c2d0cf}
+.ls-map-caption button {padding:7px 0 0;color:#d5fbe2;gap:2px;font-size:12px;font-weight:570}
+.ls-map-caption button:hover {text-decoration:underline}
+.ls-map-base {position:absolute;left:18px;right:18px;bottom:12px;color:#e3ece6;display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
+.ls-map-base a {pointer-events:auto;color:inherit;font:inherit;text-decoration:none}
+.ls-map-base a:hover {text-decoration:underline}
+.ls-source {border-radius:3px;padding:2px 5px;background:#0c1d24b5}
+.ls-scale {width:min(72px,20%);line-height:1.1;text-align:center;text-shadow:0 1px 4px black;border:1px solid #e3ece6;border-top:0;padding-bottom:2px}
+.ls-loading,.ls-empty {display:flex;align-items:center;justify-content:center;gap:10px;background:#12232c;color:var(--ls-muted);font-size:14px}
+.ls-empty {position:absolute;left:12%;right:12%;top:22%;padding:6px;margin:0}
+.ls-energy-render {background:#a8b4b2}
+.ls-energy-render.is-cloudy {filter:brightness(.82) saturate(.76)}
+.ls-assets {left:18px;bottom:16px;gap:2px;padding:3px;border-radius:7px}
+.ls-assets button {padding:7px 9px;font-size:11px}
+.ls-assets button[aria-pressed=true] {background:#224943;color:#b4f4d5}
+.ls-energy-caption {bottom:67px}
+.ls-model-origin {position:absolute;right:15px;bottom:20px;padding:3px 5px;border-radius:3px;background:#07141cc7;color:#dae5de}
+.ls-surface>.plateau-view {height:100%;background:#e2e7e3;--ink:#19322c;--line:#cbd6d0;--surface:#e9efea;--sheet:#f7f9f5;color:#27362d}
+.ls-view-roof .ls-surface {top:58px}
+.ls-view-roof .ls-view-tools {top:10px}
+.ls-surface .plateau-view-canvas {z-index:0}
+.ls-surface .plateau-view-stage>.diagram-switch {top:12px;left:15px;right:auto}
+.ls-surface .plateau-view-actions {top:12px;right:16px}
+.ls-surface .survey-layer-options {padding:6px 12px;display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px}
+.ls-surface .survey-layer-options label {font-size:11px}
+.ls-surface .plateau-view-credit {padding:5px 12px;font-size:9px}
+@container (max-width:580px) {
+  .ls-coordinates,.ls-model-origin {display:none}
+  .ls-view-tools {top:12px;left:12px}
+  .ls-view-tools button {padding:8px}
+  .ls-camera-tools {right:11px}
+  .ls-map-caption,.ls-energy-caption {left:12px;padding:10px 11px}
+  .ls-map-caption {bottom:34px}
+  .ls-map-base {left:12px;right:12px;bottom:9px}
+  .ls-assets {left:12px;bottom:12px}
+  .ls-energy-caption {bottom:58px}
+}
+@media(max-width:740px){.live-site-scene {min-height:360px}}

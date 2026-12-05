@@ -502,10 +502,15 @@ try{
     return;
   }
   if(process.argv.includes('--hackathon-only')){
-    await page.goto(origin+'/#home');
-    const opened=page.waitForResponse(r=>r.url().endsWith('/api/hackathon')&&r.request().method()==='POST');
-    await page.getByRole('button',{name:'Launch Autonomous Mission',exact:true}).click();
-    const mission=(await (await opened).json()).id;
+    await page.goto(origin+'/#home',{waitUntil:'domcontentloaded'});
+    const launch=page.getByRole('button',{name:'Play 2-minute mission',exact:true});
+    await launch.waitFor({timeout:90000});
+    const [opened]=await Promise.all([
+      page.waitForResponse(r=>r.url().endsWith('/api/hackathon')&&r.request().method()==='POST',{timeout:90000}),
+      launch.click({timeout:90000}),
+    ]);
+    assert.ok(opened.ok(),await opened.text());
+    const mission=(await opened.json()).id;
     assert.ok(mission);
     const overlay=page.getByLabel('Autonomous Infrastructure Mission');
     await overlay.getByRole('button',{name:'Pause',exact:true}).click();

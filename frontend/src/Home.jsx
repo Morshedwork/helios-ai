@@ -307,10 +307,10 @@ export default function Home({onExplore,onDemo,demoPending,session,state,navigat
         <h1><span>Building the energy infrastructure</span>{' '}for the intelligence era.</h1>
         <p>An autonomous energy operating system for rooftop solar, battery storage, and AI computing.</p>
         <div className="home-cta home-mission-cta">
-          <button className="home-launch" onClick={launchMission}>Launch Autonomous Mission <ArrowUpRight size={15}/></button>
+          <button className="home-launch" onClick={()=>{location.hash='live';}}>Launch Autonomous Mission <ArrowUpRight size={15}/></button>
           <div><button className="home-inspect" onClick={onExplore} disabled={demoPending}>
             {demoPending?'Opening survey…':'Explore in 3D'} <ArrowUpRight size={15} aria-hidden="true"/>
-          </button></div>
+          </button><button className="home-inspect" onClick={launchMission}>Play 2-minute mission <Play size={13} aria-hidden="true"/></button></div>
         </div>
       </div>
       {article&&<section className="flight-editorial" key={chapter} aria-label={article.label}>

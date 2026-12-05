@@ -14,8 +14,12 @@ const loadOperations=()=>import('./Operations');
 const loadDashboard=()=>import('./WorkspaceDashboard');
 const loadAccess=()=>import('./WorkspaceAccess');
 const loadModels=()=>import('./WorkspaceModels');
+const AgentChat=lazy(()=>import('./AgentChat'));
+const loadLive=import.meta.glob('./LiveMission.jsx')['./LiveMission.jsx']??(async()=>({default:function OpenSurvey(){useEffect(()=>{location.replace('#map?view=neighborhood');},[]);return null;}}));
+const LiveMission=lazy(loadLive);
 const Marketplace=lazy(loadAtlas);
 const MapSurvey=lazy(loadSurvey);
+const GuidedFactory=lazy(()=>import('./FactorySiteView').then(m=>({default:m.GuidedFactory})));
 const Factory=lazy(()=>loadOperations().then(module=>({default:module.Factory})));
 const FactoryReportRoute=lazy(()=>import('./FactoryReportRoute'));
 const Arena=lazy(()=>loadOperations().then(module=>({default:module.Arena})));
@@ -23,9 +27,9 @@ const WorkspaceDashboard=lazy(loadDashboard);
 const WorkspaceAccess=lazy(loadAccess);
 const WorkspaceModels=lazy(loadModels);
 
-const screens={dashboard:{name:'Dashboard',hash:'dashboard'},models:{name:'3D Models',hash:'models'},market:{name:'Energy Atlas',hash:'atlas'},arena:{name:'Energy Fabric',hash:'fabric'},factory:{name:'Agent Factory',hash:'factory'}};
+const screens={chat:{name:'Agent Chat',hash:'chat'},dashboard:{name:'Dashboard',hash:'dashboard'},models:{name:'3D Models',hash:'models'},market:{name:'Energy Atlas',hash:'atlas'},arena:{name:'Energy Fabric',hash:'fabric'},factory:{name:'Agent Factory',hash:'factory'}};
 const workspaceNavigation=Object.values(screens);
-const routes={home:'home',dashboard:'dashboard',models:'models',login:'access',signin:'access',marketplace:'market',market:'market',atlas:'market',map:'market',spacecraft:'market',assessment:'market',factory:'factory',arena:'arena',fabric:'arena',computing:'arena'};
+const routes={chat:'chat',home:'home',live:'live',dashboard:'dashboard',models:'models',login:'access',signin:'access',marketplace:'market',market:'market',atlas:'market',map:'market',spacecraft:'market',assessment:'market',factory:'factory',arena:'arena',fabric:'arena',computing:'arena'};
 const localSession={mode:'local',user:null,scope:'local'};
 function readRoute(){
   const entry=location.hash.slice(1).split('?')[0]||'home';
@@ -33,7 +37,7 @@ function readRoute(){
   return {screen,entry,view:entry==='map'?'survey':screen};
 }
 function warmScreen(screen){
-  const load={market:loadAtlas,map:loadSurvey,dashboard:loadDashboard,models:loadModels,access:loadAccess,arena:loadOperations,factory:loadOperations}[screen];
+  const load={live:loadLive,market:loadAtlas,map:loadSurvey,dashboard:loadDashboard,models:loadModels,access:loadAccess,arena:loadOperations,factory:loadOperations}[screen];
   load?.().catch(()=>{});
 }
 function RouteScene({view,focusOnEntry,children}){
@@ -65,6 +69,7 @@ function App(){
   const [route,setRoute]=useState(readRoute),[state,setState]=useState(null),[error,setError]=useState(null),[toast,setToast]=useState(''),[about,setAbout]=useState(false);
   const [session,setSession]=useState(localSession),[sessionPending,setSessionPending]=useState(false);
   const {screen,entry,view,focusOnEntry}=route;
+  const fieldSite=screen==='live';
   const currentView=useRef(view),latestState=useRef(state),aboutRef=useRef(null),timer=useRef(null),seq=useRef(0);
   const workspaceVersion=useRef(0),switchingSession=useRef(false),syncingSession=useRef(false);
   latestState.current=state;
@@ -77,6 +82,7 @@ function App(){
       setRoute({...next,focusOnEntry});
     };
     window.addEventListener('hashchange',onHash);
+    if(fieldSite)return ()=>window.removeEventListener('hashchange',onHash);
     async function loadSession(){
       const requestedVersion=workspaceVersion.current;
       try {
@@ -101,24 +107,21 @@ function App(){
     window.addEventListener('helios-workspace-changed',syncSession);
     loadSession();
     return()=>{window.removeEventListener('hashchange',onHash);window.removeEventListener('helios-workspace-changed',syncSession);clearTimeout(timer.current);};
-  },[refresh,notify]);
+  },[refresh,notify,fieldSite]);
   useLayoutEffect(()=>{
     if(currentView.current===view)return;
     currentView.current=view;
     window.scrollTo({top:0,behavior:'instant'});
   },[view]);
-  useEffect(()=>{document.title=entry==='map'?'Setagaya House · Helios':screen==='home'?'Helios · Autonomous Energy OS':(screens[screen]?.name??'Sign in')+' · Helios';},[screen,entry]);
+  useEffect(()=>{document.title=entry==='map'?'Setagaya House · Helios':screen==='live'?'Setagaya field operations · Helios':screen==='home'?'Helios · Autonomous Energy OS':(screens[screen]?.name??'Sign in')+' · Helios';},[screen,entry]);
   useEffect(()=>{if(about)aboutRef.current?.showModal();},[about]);
   const running=state?.run.status==='running';
   const watchingFactory=screen==='factory';
   const factoryParams=new URLSearchParams(location.hash.split('?')[1]);
   const followId=watchingFactory?factoryParams.get('follow'):null;
-  const reportId=watchingFactory?factoryParams.get('report'):null;
-  useEffect(()=>{
-    if(followId&&state?.run.id===followId&&['completed','failed'].includes(state.run.status)){
-      location.replace('#factory?report='+encodeURIComponent(followId));
-    }
-  },[followId,state?.run.id,state?.run.status]);
+  const houseId=watchingFactory?factoryParams.get('house'):null;
+  const replayId=watchingFactory?factoryParams.get('replay'):null;
+  const reportId=watchingFactory?(houseId||replayId||factoryParams.get('report')):null;
   useEffect(()=>{
     if(!followId||!state?.run.id||state.run.id===followId)return;
     const abort=new AbortController();
@@ -141,7 +144,7 @@ function App(){
           const activity=await request('/api/agents/events?after='+after);
           const {run}=activity;
           if(!stopped&&version===workspaceVersion.current&&(activity.events.length||run.id!==snapshot.run.id||
-            run.status!==snapshot.run.status||run.phase!==snapshot.run.phase))await refresh();
+            run.status!==snapshot.run.status||run.phase!==snapshot.run.phase||run.progress!==snapshot.run.progress))await refresh();
         }catch{}
       }
       if(!stopped)tick=setTimeout(poll,running?(document.hidden?1500:450):2400);
@@ -216,6 +219,7 @@ function App(){
   const common={state,refresh,navigate,notify,mutate,entry,prepareScreen:warmScreen};
   const needsDemo=error?.code==='demo_required';
   const toastView=toast&&<div role="status" className="app-toast"><Activity size={15}/>{toast}<button onClick={()=>setToast('')} aria-label="Dismiss notification"><X size={14}/></button></div>;
+  if(screen==='live')return <Suspense fallback={<main className="service-state" role="status">Opening the field site…</main>}><LiveMission mark={<SunMark/>}/></Suspense>;
   if(screen==='home')return <><RouteScene view="home" focusOnEntry={focusOnEntry}>
     <Home state={state} session={session} demoPending={sessionPending} navigation={workspaceNavigation}
       onDemo={demoAction} onExplore={exploreHomeSurvey}/>
@@ -234,7 +238,7 @@ function App(){
   <Suspense fallback={<main className="service-state" role="status">Opening {view==='survey'?'rooftop survey':screens[screen].name}…</main>}>
     {screen==='dashboard'?<RouteScene key={view} view={view} focusOnEntry={focusOnEntry}><WorkspaceDashboard state={state} session={session} onDemo={demoAction} onSignIn={()=>navigate('login')}/></RouteScene>
       :screen==='models'?<RouteScene key={view} view={view} focusOnEntry={focusOnEntry}><WorkspaceModels session={session} onDemo={demoAction}/></RouteScene>
-      :state?<RouteScene key={view} view={view} focusOnEntry={focusOnEntry}>{entry==='map'?<MapSurvey {...common}/>:screen==='market'?<Marketplace {...common}/>:<div className="operations-wrap">{screen==='factory'?(reportId?<FactoryReportRoute runId={reportId}/>:<Factory {...common}/>):<Arena {...common}/>}</div>}</RouteScene>
+      :state?<RouteScene key={view} view={view} focusOnEntry={focusOnEntry}>{screen==='chat'?<AgentChat key={session.scope} {...common}/>:entry==='map'?<MapSurvey {...common}/>:screen==='market'?<Marketplace {...common}/>:<div className="operations-wrap">{screen==='factory'?(reportId?<FactoryReportRoute house={Boolean(houseId)} runId={reportId} replay={Boolean(replayId)} property={state.property} agents={state.agents}/>:followId&&state.run.id===followId&&state.run.site?.id===state.property.id?<GuidedFactory key={followId} property={state.property} run={state.run} events={state.events} agents={state.agents}/>:<Factory {...common}/>):<Arena {...common}/>}</div>}</RouteScene>
       :<main className="service-state">
         <SunMark/>
         <h1>{needsDemo?'Open the free demo':error?'Can’t open workspace':'Connecting to Helios'}</h1>
