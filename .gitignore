@@ -1,0 +1,16 @@
+.venv/
+node_modules/
+.npm-cache/
+.pip-cache/
+frontend/dist/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.runtime/
+/.playwright-mcp/
+backend/runtime/
+/artifacts/
+*.log

@@ -1,0 +1,36 @@
+Manila and Tokyo vector extracts contain OpenStreetMap data.
+© OpenStreetMap contributors, Open Database License 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Adapted database: street and building extracts in manila.json and tokyo.json.
+Original source: OpenStreetMap API 0.6 /map, December 2026.
+Manila bounding box: 120.9865,14.5685,120.9965,14.5770
+Tokyo bounding box: 139.6485,35.6425,139.6580,35.6505
+Each record stores the OSM tag class, tag value, name, and latitude/longitude pairs.
+Modeled neighborhood building heights are illustrative.
+
+The optional Public map features overlay uses OpenFreeMap vector tiles.
+© OpenMapTiles. Data from © OpenStreetMap contributors (ODbL 1.0).
+https://openfreemap.org/
+https://openmaptiles.org/
+https://www.openstreetmap.org/copyright
+
+Country boundaries from Natural Earth, 1:110m Admin 0 Countries, public domain.
+https://www.naturalearthdata.com/about/terms-of-use/
+
+NASA Earth Observatory / Reto Stöckli, Blue Marble: Next Generation with Topography and Bathymetry, August 2004.
+The bundled global JPEG is reprojected from the official 5400×2700 geographic image to Web Mercator.
+https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/
+earth-surface.jpg is a reduced geographic copy of the August 2004 Blue Marble composite for the orbital flight.
+Online Blue Marble and NOAA-20 VIIRS imagery courtesy of NASA EOSDIS GIBS.
+https://nasa-gibs.github.io/gibs-api-docs/
+
+EOxCloudless by EOX IT Services GmbH. Contains modified Copernicus Sentinel data 2016. CC BY 4.0.
+https://cloudless.eox.at/
+
+Japan aerial imagery from the Geospatial Information Authority of Japan (GSI).
+https://maps.gsi.go.jp/development/index.html
+
+Geist Sans from Vercel, SIL Open Font License 1.1.
+https://github.com/vercel/geist-font
+All Earth shading, orbital paths, spacecraft geometry, solar structures, and animation are drawn in code.

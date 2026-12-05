@@ -1,0 +1,15 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "publicMapTiles",
+      "fieldPath": "features",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "publicMapTiles",
+      "fieldPath": "retrievedAt",
+      "indexes": []
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// publicMapTiles/{tileId} stores compressed GeoJSON features and a retrievedAt
+// timestamp. Tile IDs use z-x-y, prefixed by a source hash for custom providers.
+// The Helios backend manages the cache through the Firestore server SDK and IAM.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

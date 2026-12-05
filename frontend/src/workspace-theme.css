@@ -1,0 +1,225 @@
+/* Shared paper, ink and chart colors for the working screens. Home owns its full-bleed canvas. */
+:root {
+  --paper: #f7f7f4;
+  --sheet: #fdfdfa;
+  --surface: #f0f0eb;
+  --surface-hover: #e8e9e3;
+  --ink: #191c19;
+  --text: #343934;
+  --muted: #626960;
+  --faint: #737a70;
+  --line: #d9dcd3;
+  --edge: #bfc5ba;
+  --gold: #1e221e;
+  --mint: #32634b;
+  --good: #2c6045;
+  --good-bg: #ebf4ec;
+  --warn: #735215;
+  --warn-bg: #f7f0de;
+  --error: #893e33;
+  --error-bg: #faeee9;
+  --plot-solar: #7b5b23;
+  --plot-load: #38644f;
+  --plot-compute: #4e6680;
+  background: var(--paper);
+  color: var(--ink);
+  color-scheme: light;
+}
+
+html { scrollbar-color: #aeb4aa var(--paper); }
+body { color: var(--ink); background: var(--paper); }
+::selection { background: #d7ddd1; color: var(--ink); }
+#root :is(.app-header,.app-footer) { background: var(--paper); border-color: var(--line); }
+#root .header-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 30px);
+}
+#root .brand {
+  justify-self: start;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 640;
+  letter-spacing: -.055em;
+}
+#root .brand .brand-mark { width: 24px; height: 24px; }
+#root :is(.brand-mark,.workspace-info,.panel-title svg) { color: var(--ink); }
+#root .primary-nav { gap: clamp(5px, 1.1vw, 17px); }
+#root .primary-nav a { color: var(--muted); border-radius: 999px; font-weight: 460; }
+#root .primary-nav a:hover { background: var(--surface); color: var(--ink); }
+#root .primary-nav a.active { color: var(--ink); background: var(--surface-hover); border-color: var(--line); font-weight: 550; }
+#root .header-end { justify-self: end; gap: 13px; margin-left: 0; align-items: center; }
+#root :is(.connection,.app-footer,.app-footer b,.app-footer .brand-mark) { color: var(--muted); }
+#root .connection i { background: #72796d; }
+#root .connection.online i { background: #3f7756; box-shadow: none; }
+#root .workspace-info { width: 29px; height: 29px; padding: 0; border: 1px solid var(--line); border-radius: 50%; }
+#root .workspace-info:hover { background: var(--surface-hover); }
+@media (max-width:760px) {
+  #root .header-inner { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 0; }
+  #root .brand { font-size: 22px; }
+  #root .brand .brand-mark { width: 22px; height: 22px; }
+  #root .primary-nav { grid-column: 1 / -1; gap: 4px; }
+  #root .header-end { gap: 9px; }
+}
+#root :is(.market-page,.ops) { color: var(--ink); }
+#root :is(.panel,.op-panel,.market-metric,.op-fabric-metrics>div) { border-color: var(--line); background: var(--sheet); border-radius: 9px; }
+#root :is(.panel-head,.op-panel>header) { border-color: var(--line); }
+#root :is(.kicker,.mint-text,.op-kicker,.hero-eyebrow) { color: var(--muted); }
+#root :is(.kicker>span,.signal-glyph i,.op-kicker i) { background: var(--ink); }
+#root :is(.capital-card p,.op-heading p,.op-inset>p,.summary-heading>span) { color: var(--muted); }
+#root :is(.op-heading h1,.hero-content h1) { color: var(--ink); font-weight: 510; }
+#root :is(.market-metric,.op-fabric-metrics>div) { position: relative; }
+#root :is(.metric-top,.op-fabric-metrics span,.metric-amount small,.op-fabric-metrics small) { color: var(--muted); }
+#root :is(.metric-top svg,.metric-spark,.op-fabric-metrics span svg) { color: #5e665d; }
+#root :is(.metric-amount,.op-fabric-metrics b) { color: var(--ink); }
+#root :is(.panel-title,.site-body h3,.capital-card h3,.section-heading h2,.summary-heading h2,.op-panel h2) { color: var(--ink); }
+#root :is(.site-code,.gold-tag,.count,.tag) { background: var(--surface); border-color: var(--line); color: var(--text); }
+#root .count { border-radius: 999px; }
+#root :is(.site-address,.site-details span,.site-details small,.site-location .mono,.source-link,.map-detection-hint,.map-crumbs,.map-crumbs button) { color: var(--muted); }
+#root .site-details { border-color: var(--line); }
+#root :is(.site-details b,.source-link:hover,.map-crumbs button.selected) { color: var(--ink); }
+#root .map-crumbs button.selected { text-decoration: underline; text-underline-offset: 3px; }
+
+/* A restrained spectral shadow marks the primary action without coloring data surfaces. */
+#root .gold-action {
+  background: var(--ink);
+  color: #fff;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-weight: 540;
+  box-shadow: -5px 4px 10px -7px #b88b24, 1px 5px 10px -7px #428a88, 5px 4px 10px -7px #946ba1;
+}
+#root .gold-action:hover:not(:disabled) { color: #fff; background: #080a08; }
+#root :is(.outline-action,.small-outline,.region-select,.op-play) {
+  background: var(--sheet);
+  color: var(--text);
+  border-color: var(--edge);
+  border-radius: 999px;
+}
+#root :is(.outline-action,.small-outline,.op-play):hover:not(:disabled) { color: var(--ink); background: var(--surface-hover); }
+#root :is(.app-header,.market-page,.ops,.market-dialog,.survey-dialog) :focus-visible { outline-color: #4d6857; }
+#root .op-input :is(input,textarea,select):focus-visible { outline-offset: 2px; }
+#root :is(.form-field input,.form-field select,.ops textarea,.ops select,.ops input:not([type=range])) { color: var(--ink); background: var(--sheet); border-color: var(--edge); }
+#root .region-select select { color: var(--ink); }
+#root :is(.region-select select option,.ops select option,.ops select optgroup) { background: var(--sheet); color: var(--ink); }
+#root :is(.form-field span,.dialog-sub,.market-dialog p,.data-rows dt) { color: var(--muted); }
+#root :is(.data-rows dd,.match-result b) { color: var(--ink); }
+#root .market-dialog { background: var(--sheet); color: var(--ink); border-color: var(--edge); box-shadow: 0 18px 85px #171b1736; }
+#root .market-dialog::backdrop { background: #171d1b77; backdrop-filter: blur(5px); }
+#root :is(.data-rows>div,.match-result,.catalog-row) { border-color: var(--line); }
+#root .catalog-row { background: var(--sheet); }
+#root .catalog-row:hover { background: var(--surface); }
+#root :is(.dialog-head button,.catalog-row small) { color: var(--muted); }
+#root :is(.op-tabs>div,.op-toggle,.hero-model-tag) { background: var(--surface); border-color: var(--line); }
+#root :is(.op-tabs>div,.op-toggle,.hero-model-tag) { border-radius: 999px; }
+#root :is(.op-tabs button,.op-toggle button,.hero-model-tag button) { color: var(--muted); border-radius: 999px; }
+#root :is(.op-tabs button,.op-toggle button,.hero-model-tag button)[aria-pressed=true] { background: var(--ink); color: #fff; box-shadow: none; }
+#root :is(.ops input[type=range],.op-physics-option input) { accent-color: #343e35; }
+#root .app-toast { background: var(--sheet); color: var(--text); border-color: var(--edge); box-shadow: 0 4px 24px #10181025; }
+#root :is(.app-toast>svg,.app-toast button) { color: var(--good); }
+#root .market-dialog [role=alert],#root .survey-calc [role=alert],#root .map-detection-error { color: var(--error); }
+
+/* The orbital field remains open around the typography, as on the home canvas. */
+#root .market-hero {
+  border: 1px solid var(--line);
+  background-color: var(--paper);
+  background-image: radial-gradient(circle at 1px 1px, #737a7024 .65px, transparent 1px);
+  background-size: 8px 8px;
+}
+#root .hero-shade { background: linear-gradient(90deg, var(--paper) 0%, #f7f7f4f5 26%, #f7f7f455 48%, transparent 62%); }
+#root .district-hero .hero-shade { background: linear-gradient(90deg, var(--paper) 25%, #f7f7f4f7 39%, #f7f7f445 53%, transparent 65%); }
+#root .hero-eyebrow { gap: 8px; letter-spacing: .075em; font-weight: 500; }
+#root .hero-eyebrow::before { content: ''; width: 18px; height: 1px; background: var(--faint); }
+#root :is(.signal-glyph,.hero-corner) { display: none; }
+#root .hero-content h1 { line-height: 1.02; }
+#root .hero-content h1 span { color: #626a5e; }
+#root .hero-content p { color: var(--muted); }
+#root .hero-actions .gold-action {
+  box-shadow: -6px 6px 11px -7px #d2a94e, 0 6px 12px -7px #61a895, 7px 6px 11px -7px #a577b9;
+}
+#root .hero-caption { color: var(--muted); background: #f7f7f4ed; border-radius: 999px; padding: 2px 8px; }
+#root .hero-caption span { border-color: var(--edge); }
+#root .hero-caption button { display: grid; place-items: center; min-width: 23px; min-height: 23px; border-radius: 50%; }
+#root .hero-caption button:hover { background: var(--surface-hover); }
+#root .hero-model-tag { background: #f7f7f4ed; }
+@media(max-width:500px) {
+  #root .hero-shade { background: linear-gradient(0deg, var(--paper) 0%, var(--paper) 30%, #f7f7f4b8 49%, transparent 68%); }
+  #root .district-hero .hero-shade { background: linear-gradient(0deg, var(--paper) 30%, #f7f7f4b8 50%, transparent 72%); }
+}
+
+/* Cadastral map and controls read as a monochrome printed survey. */
+#root .map-frame, #root .leaflet-host { background: #eeefe9 !important; }
+#root .map-public-data p { color: var(--muted); }
+#root .map-tile { filter: grayscale(1) contrast(.9) brightness(1.02); }
+#root :is(.map-tag,.layer-button,.map-buttons,.map-credit,.site-pin b) {
+  background: #fafaf6f3;
+  color: var(--ink);
+  border-color: #acb2a7;
+}
+#root :is(.map-tag,.layer-button) { border-radius: 999px; }
+#root .map-tag.map-detect-button { background: #1a201bef; color: #fff; border-color: var(--ink); }
+#root .map-detect-button:hover:not(:disabled) { background: #000; border-color: #000; }
+#root .map-detection-crosshair { color: #1c211c; filter: drop-shadow(0 0 2px #fff); }
+#root .map-buttons button { color: var(--ink); border-color: var(--line); }
+#root .map-buttons button:hover { background: var(--surface); }
+#root .layer-button.on { border-color: #777f72; }
+#root .road-name { color: #4d554b; text-shadow: 0 1px 2px #fff, 0 -1px 2px #fff; opacity: 1; }
+#root .city-pin { color: var(--ink) !important; background: var(--sheet) !important; border-color: var(--edge) !important; }
+#root .pin-core { border-color: #585f53; background: #363f3329; box-shadow: 0 0 0 6px #343d311b; }
+#root .pin-core::after { background: #22281f; }
+#root .site-pin b { color: #f9faf6; background: #21261f; border-color: #21261f; }
+
+/* Simulation controls, status, ledger and reports share the same visual hierarchy. */
+#root :is(.op-mini,.op-fine,.op-empty,.op-input>span,.op-note,.op-event small,.op-event time,.op-roster small,.op-job small,.op-bank small,.op-rows dt,.op-table th,.op-table td,.op-footline,.op-timeline,.op-chart-key) { color: var(--muted); }
+#root :is(.op-panel>header h2 svg,.op-split strong,.op-roster b,.op-footline code,.op-rows dd,.op-timeline b,.op-event-detail>p,.ops details summary,.op-link,.op-physics-option,.op-table td:last-child) { color: var(--ink); }
+#root .op-link { font-weight: 560; }
+#root .op-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+#root :is(.op-event,.op-roster>div,.op-rows>div,.op-timeline,.op-table :is(th,td),.op-job,.op-bank>div,.op-physics-review,.op-trace) { border-color: var(--line); }
+#root .op-event-toggle { color: var(--ink); }
+#root .op-event-toggle:hover,#root .op-event-toggle[aria-expanded=true] { background: var(--surface); }
+#root .op-event-toggle i { background: #4f795e; }
+#root .op-event.bad .op-event-toggle i { background: #9b5445; }
+#root .op-flag { background: var(--surface); border-color: var(--line); color: var(--muted); border-radius: 999px; }
+#root .op-flag.green { background: var(--good-bg); border-color: #c6dbcb; color: var(--good); }
+#root .op-flag.gold { background: var(--warn-bg); border-color: #e1d5b8; color: var(--warn); }
+#root .op-flag.red { background: var(--error-bg); border-color: #e5c9c0; color: var(--error); }
+#root .op-led { background: #aab1a6; }
+#root .op-led.green { background: var(--good); }
+#root .op-led.red { background: var(--error); }
+#root .op-role-icon { background: var(--surface); color: var(--text); border-color: var(--line); }
+#root .op-ledger-readout { background: var(--surface); color: var(--text); border-color: var(--line); }
+#root :is(.op-ledger-readout>span,.op-ledger-readout strong) { color: var(--ink); }
+#root .op-inset pre, #root .ops pre { background: #f0f1ec; color: #323b33; border-color: var(--line); }
+#root .op-inset .op-diff { color: #384e3e !important; }
+#root .op-physics-option input { width: 14px; height: 14px; }
+#root :is(.op-warning,.op-failure) { color: var(--error); background: var(--error-bg); border-color: #e1c6bd; }
+#root .op-job-slots button { background: #e7e9e2; border-color: #d0d5cb; }
+#root .op-job-slots button.used { background: #59665b; border-color: #47544a; }
+#root .op-job-slots button[aria-current=time] { outline-color: var(--ink); }
+#root .op-bank progress,#root .op-bank progress::-webkit-progress-bar { background: #e1e5dd; }
+#root .op-bank progress::-webkit-progress-value { background: #6c806b; }
+#root .op-chart-key .solar { background: var(--plot-solar); }
+#root .op-chart-key .storage { background: var(--plot-load); }
+#root .op-chart-key .compute { background: var(--plot-compute); }
+#root .op-chart .recharts-tooltip-label { color: var(--ink); }
+#root .op-chart .recharts-cartesian-axis-tick text { fill: var(--muted); }
+
+/* Cartographic imagery and 3D geometry retain local contrast inside the paper UI. */
+#root :is(.op-scene-tag,.op-scene-compass,.op-asset-picker) { background: #f9faf4ed; color: #202720; border: 1px solid #bcc6b8; }
+#root .op-asset-picker { font-size: 10px; padding: 5px 8px; border-radius: 999px; }
+#root .op-scene-readouts { padding-block: 8px; background: #f7f7f4f5; color: var(--muted); border-top: 1px solid var(--line); }
+#root .op-scene-readouts b { color: var(--ink); }
+#root .op-twin { background: radial-gradient(ellipse at 44% 20%,#f6f6f0,#dbe1d6 96%); }
+#root .survey-roof .solar-viewport { filter: none; }
+
+/* Mission stages and review cases share the paper of the engineering log. */
+#root :is(.mission-board,.mission-cases article) { background: var(--sheet); color: var(--ink); border-color: var(--line); }
+#root :is(.mission-stages,.mission-source,.mission-cases dl>div) { border-color: var(--line); }
+#root :is(.mission-stages button,.mission-source,.mission-context,.mission-await p,.mission-release p,.mission-release li,.mission-case-metric span,.mission-cases article p) { color: var(--muted); }
+#root .mission-stages button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
+#root :is(.mission-stages .passed svg,.mission-source svg,.mission-await>svg,.mission-release>svg) { color: var(--good); }
+#root :is(.mission-site-strip svg,.mission-decision) { color: var(--text); }
+#root .mission-cases article+article { background: var(--surface); border-color: var(--line); }
+#root .mission-cases progress { accent-color: var(--plot-load); }
+#root .mission-cases article+article progress { accent-color: var(--plot-solar); }

@@ -1,0 +1,58 @@
+.mission-factory .op-heading h1 {font-size: clamp(2.4rem, 5vw, 4.7rem); letter-spacing: -.065em}
+.mission-layout {display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr); gap: 18px; align-items: start}
+.mission-board {
+  overflow: hidden; min-width: 0; border: 1px solid #39463e; border-radius: 12px;
+  background: linear-gradient(145deg, #192522, #121b1d 54%, #161b1b);
+  color: #eff4eb;
+}
+.mission-stages {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid #39463e}
+.mission-stages button {
+  display: flex; justify-content: center; align-items: center; gap: 9px;
+  min-height: 54px; padding: 8px; color: #b0bdb7; font-size: 13px;
+}
+.mission-stages button[aria-pressed="true"] {background: #323126; color: #ffd07a; box-shadow: inset 0 -2px #ffc05b}
+.mission-stages .passed svg {color: #9cdbbb}
+.mission-site-strip,.mission-source {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 16px}
+.mission-site-strip div,.mission-source span {display: inline-flex; align-items: center; gap: 8px}
+.mission-site-strip strong {font-size: 14px}
+.mission-site-strip svg {color: #e8bf73}
+.mission-board .mission-site-strip .op-link {color: #ffd07a}
+.mission-source {color: #b5c3ba; font-size: 11px; border-top: 1px solid #35433d}
+.mission-source svg {color: #9cdbbb}
+.mission-stage {min-height: 365px}
+.mission-stage .map-card {border-width: 1px 0; border-radius: 0; min-width: 0}
+.mission-stage .map-frame {height: clamp(265px, 32vw, 465px)}
+.mission-controls .op-inset {display: grid; gap: 12px}
+.mission-controls .op-action-row,.mission-controls .op-input {margin: 0}
+.mission-context {color: #a9b6ae; font-size: 12px}
+.mission-await,.mission-release {display: grid; justify-items: center; align-content: center; min-height: 365px; gap: 16px; padding: 32px; text-align: center}
+.mission-await > svg,.mission-release > svg {color: #94d0b0}
+.mission-await p,.mission-release p,.mission-release li {color: #b6c2bb; line-height: 1.55; max-width: 50ch}
+.mission-compute {padding: 16px; display: grid; gap: 16px; justify-items: start}
+.mission-cases {width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px}
+.mission-cases article {padding: 17px; min-width: 0; border: 1px solid #3b4b43; border-radius: 8px; background: #182622}
+.mission-cases article + article {background: #26251e; border-color: #514732}
+.mission-cases h3 {font-size: 14px}
+.mission-case-metric {font-size: clamp(1.3rem, 2.8vw, 2.2rem); margin: 10px 0 5px; font-weight: 650}
+.mission-case-metric span {color: #b9c1b8; font-size: 11px; font-weight: 400}
+.mission-cases progress {width: 100%; height: 8px; accent-color: #91cfae}
+.mission-cases article + article progress {accent-color: #e1ae59}
+.mission-cases dl > div {display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid #ffffff16; font-size: 12px}
+.mission-cases dd {margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap}
+.mission-cases article p {font-size: 11px; color: #b8c2ba; text-transform: capitalize}
+.mission-decision {color: #c5d0c8; font-size: 13px; line-height: 1.5}
+.mission-controls .mission-context {color: #4d5d55}
+.mission-site-facts {display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0}
+.mission-site-facts div {padding: 10px; background: #e8eee8; border-radius: 6px; color: #26352c}
+.mission-site-facts dt {font-size: 11px}
+.mission-site-facts dd {font-size: 1.2rem; font-weight: 650; margin: 2px 0 0}
+
+@media (max-width: 880px) {
+  .mission-layout {grid-template-columns: minmax(0, 1fr)}
+}
+@media (max-width: 480px) {
+  .mission-stages button {flex-direction: column; gap: 4px; font-size: 11px}
+  .mission-stage .map-frame {height: 280px}
+  .mission-cases {grid-template-columns: minmax(0, 1fr)}
+  .mission-site-strip,.mission-source {padding: 10px}
+}
