@@ -4,6 +4,7 @@ import {SVGRenderer} from 'three/examples/jsm/renderers/SVGRenderer.js';
 import {buildDistrict, geographicContext} from './SolarScene';
 import {daylightMaterials, equipmentYard, surveyEnvironment} from './flight-infrastructure';
 import {siteSunlight} from './sunlight';
+import {defaultCity,siteCoordinates} from './study-sites';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
@@ -138,8 +139,8 @@ export default function FlightStage({progressRef,state,paused=false}) {
   const holder=useRef(null),runtime=useRef({});
   runtime.current={state,paused,progressRef};
   const property=state?.property;
-  const city=property?.city||'Manila';
-  const lat=property?.coordinates?.[0]??14.5727,lon=property?.coordinates?.[1]??120.9915;
+  const city=property?.city||defaultCity;
+  const [lat,lon]=siteCoordinates(city,property?.coordinates);
   useEffect(()=>{
     const host=holder.current;
     let renderer,software=false;

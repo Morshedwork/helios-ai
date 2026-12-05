@@ -7,16 +7,15 @@ import {
   maxMapLatitude, naturalEarthCredit, osmCredit, publicFeaturesLayer, utcDate,
 } from './mapLayers';
 import './explorer-detection.css';
+import {studyCoordinates as cities} from './study-sites';
 
-const cities = {Manila: [14.5727, 120.9915], Tokyo: [35.6464, 139.6532]};
 const surveyAreas = {
   Manila: L.latLngBounds([14.5677, 120.9857], [14.5778, 120.9973]),
   Tokyo: L.latLngBounds([35.6417, 139.6475], [35.6513, 139.6590]),
 };
-const earth = {center: [22, 117], zoom: 2};
 const setagayaAerialBounds = [[35.643905237877306, 139.6527099609375], [35.64613722880241, 139.65545654296875]];
 const setagayaAerialCredit = {name: 'Aerial imagery stitched from GSI tiles', url: 'https://maps.gsi.go.jp/development/ichiran.html'};
-const levels = [earth.zoom, 6, 12, 16, 19];
+const levels = [2, 6, 12, 16, 19];
 const footprintZoom = 14;
 const firstViirsDate = '2018-01-05';
 const localFiles = new Map();
@@ -94,6 +93,7 @@ function featureStatus(result, query) {
 export default function Explorer({property, onCity, onDetect, issue, busy, showEarth = false, focusRoof = false, fixedSite = false}) {
   const {city, coordinates, footprint_id: footprintId, roof_outline: roofOutline} = property;
   const [latitude, longitude] = coordinates;
+  const earth = {center: coordinates, zoom: levels[0]};
   const detected = footprintId != null;
   const host = useRef(null);
   const mapRef = useRef(null);

@@ -2,6 +2,7 @@ import React,{lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'rea
 import {ArrowDown,ArrowUpRight,Cpu,Globe2,Layers3,Pause,Play,Workflow} from 'lucide-react';
 import {drawSpacecraft} from './spacecraft';
 import {createGlobeSurface} from './earth-surface';
+import {defaultCity,siteCoordinates} from './study-sites';
 import './home.css';
 import './flight.css';
 
@@ -22,7 +23,7 @@ function HalftoneSpace({paused,progressRef,property}){
   const ref=useRef(null),settings=useRef(null);settings.current={paused,property};
   useEffect(()=>{
     const el=ref.current,ctx=el.getContext('2d'),field=document.createElement('canvas'),f=field.getContext('2d',{willReadFrequently:true});
-    let w=1,h=1,step=4,row=7,cols=1,rows=1,seed=[],land,raf,t=0,prev=0,visible=true,dragging=false,lastX=0,longitude=0,dirty=true,closed=false,previousProgress=-1;
+    let w=1,h=1,step=4,row=7,cols=1,rows=1,seed=[],land,raf,t=0,prev=0,visible=true,dragging=false,lastX=0,longitude=0,dirty=true,closed=false,previousProgress=-1,previousSite;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     function resize(){w=el.clientWidth;h=el.clientHeight;const dpr=Math.min(2,devicePixelRatio||1);el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
       step=Math.max(3.3,w/310);row=step*1.65;cols=Math.ceil(w/step);rows=Math.ceil(h/row);field.width=cols;field.height=rows;
@@ -34,6 +35,7 @@ function HalftoneSpace({paused,progressRef,property}){
     function render(now){
       raf=requestAnimationFrame(render);const moving=!settings.current.paused&&!reduced.matches;
       const progress=progressRef.current;
+      if(previousSite!==settings.current.property){dirty=true;previousSite=settings.current.property;}
       if(progress>.075&&!textureRequested){
         textureRequested=true;
         createGlobeSurface(w<740?340:544).then(draw=>{if(!closed){surface=draw;dirty=true;el.dataset.surface='nasa-blue-marble';}}).catch(()=>{});
@@ -50,11 +52,11 @@ function HalftoneSpace({paused,progressRef,property}){
       f.setTransform(1,0,0,1,0,0);f.fillStyle='#fff';f.fillRect(0,0,cols,rows);
       f.save();f.scale(1/step,1/row);drawSpacecraft(f,{x:sx,y:sy,scale:shipScale,yaw:eye,pitch:-.47+.14*Math.sin(a+.4)+arrival*.35,roll:.42+Math.sin(a+.7)*.08+arrival*.38-pass*.52,tracking:.30+.32*Math.sin(a-.2)+.78*arrival,mono:true});f.restore();
       const ship=f.getImageData(0,0,cols,rows).data;
-      const site=settings.current.property?.coordinates||[14.5727,120.9915],lat0=site[0]*Math.PI/180,lon0=site[1]*Math.PI/180;
+      const site=siteCoordinates(settings.current.property?.city,settings.current.property?.coordinates),lat0=site[0]*Math.PI/180,lon0=site[1]*Math.PI/180;
       const radius=Math.min(w*(portrait?.34:.235),h*(portrait?.31:.423))*lerp(1,.86,arrival)*lerp(1,3.85,approach);
       const targetLock=smooth(.21,.35,progress);
       const ex=w*lerp(lerp(portrait?1.025:.969,portrait?.84:.90,arrival),portrait?.55:.73,targetLock),ey=h*lerp(lerp(portrait?.705:.573,portrait?.674:.614,arrival),portrait?.64:.53,targetLock);
-      const angle=lerp(1.74+Math.sin(a*.6)*.21+longitude,lon0,targetLock),co=Math.cos(angle),si=Math.sin(angle),tilt=lerp(.31+.025*Math.sin(a),lat0,targetLock),ct=Math.cos(tilt),st=Math.sin(tilt),invr=1/radius;
+      const angle=lon0+(.19+Math.sin(a*.6)*.055+longitude)*(1-targetLock),co=Math.cos(angle),si=Math.sin(angle),tilt=lat0+(-.07+.015*Math.sin(a))*(1-targetLock),ct=Math.cos(tilt),st=Math.sin(tilt),invr=1/radius;
       const surfaceOpacity=surface?smooth(.14,.31,progress):0;
       const bins=[[],[],[],[]];const tick=Math.floor(t*6.5);
       for(let j=0;j<rows;j++){
@@ -108,7 +110,7 @@ function HalftoneSpace({paused,progressRef,property}){
           const u=(t*.42+progress*3)%1;ctx.fillStyle='#4b6458';ctx.beginPath();ctx.arc(lerp(startX,gx,u),lerp(startY,gy,u),2,0,Math.PI*2);ctx.fill();}
         ctx.strokeStyle=surfaceOpacity>.5?'#f4f5e7':'#4d6655';ctx.lineWidth=1;ctx.beginPath();ctx.arc(gx,gy,7+.8*Math.sin(t*2),0,Math.PI*2);ctx.stroke();
         ctx.fillStyle='#263c2f';ctx.beginPath();ctx.arc(gx,gy,2.4,0,Math.PI*2);ctx.fill();
-        ctx.font='10px monospace';const label=(settings.current.property?.city||'Tokyo').toUpperCase();const width=ctx.measureText(label).width;ctx.fillStyle='rgba(247,247,244,.92)';ctx.fillRect(gx+11,gy-9,width+12,17);ctx.fillStyle='#434f45';ctx.fillText(label,gx+16,gy+3);
+        ctx.font='10px monospace';const label=(settings.current.property?.city||defaultCity).toUpperCase();const width=ctx.measureText(label).width;ctx.fillStyle='rgba(247,247,244,.92)';ctx.fillRect(gx+11,gy-9,width+12,17);ctx.fillStyle='#434f45';ctx.fillText(label,gx+16,gy+3);
         ctx.restore();
       }
     }

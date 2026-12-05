@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SVGRenderer } from 'three/examples/jsm/renderers/SVGRenderer.js';
 import { daylightMaterials, surveyEnvironment } from './flight-infrastructure';
 import { siteSunlight } from './sunlight';
+import { defaultCity, siteCoordinates } from './study-sites';
 
 // All geometry is modeled here in local scene units. Both renderers use the same camera and meshes.
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -222,7 +223,7 @@ export async function geographicContext(city,coords,omitX=9,omitZ=10){
   return layers;
 }
 
-export default function SolarScene({variant='district',hour=16,flows=null,city='Manila',paused=false,property=null,stage=2,focus='district'}) {
+export default function SolarScene({variant='district',hour=16,flows=null,city=defaultCity,paused=false,property=null,stage=2,focus='district'}) {
   const host=useRef(null),live=useRef({}); live.current={hour,flows,paused,stage,focus};
   useEffect(()=>{
     const el=host.current,twin=variant==='twin',survey=variant==='survey';
@@ -237,7 +238,8 @@ export default function SolarScene({variant='district',hour=16,flows=null,city='
     const cameraTarget=V(0,3.2,0);
     let disposed=false;
     const release=o=>{o.traverse(obj=>{obj.geometry?.dispose();obj.material?.dispose?.();});};
-    if(survey){scene.fog.density=.0024;geographicContext(city,property?.coordinates||(city==='Tokyo'?[35.6464,139.6532]:[14.5727,120.9915])).then(terrain=>{if(disposed)release(terrain);else{daylightMaterials(terrain);scene.add(terrain);if(renderer.shadowMap)renderer.shadowMap.needsUpdate=true;}}).catch(()=>{});}
+    const coordinates=siteCoordinates(city,property?.coordinates);
+    if(survey){scene.fog.density=.0024;geographicContext(city,coordinates).then(terrain=>{if(disposed)release(terrain);else{daylightMaterials(terrain);scene.add(terrain);if(renderer.shadowMap)renderer.shadowMap.needsUpdate=true;}}).catch(()=>{});}
     const sky=new THREE.HemisphereLight(0xf9fbfc,0xb0afa1,1.25);scene.add(sky);
     const sun=new THREE.DirectionalLight(0xffefd8,2.3);scene.add(sun);
     if(renderer.isWebGLRenderer){
@@ -248,7 +250,6 @@ export default function SolarScene({variant='district',hour=16,flows=null,city='
     }
     const fill=new THREE.DirectionalLight(0xdbebf6,.48);fill.position.set(8,8,14);scene.add(fill);
     const camera=new THREE.OrthographicCamera(-22,22,12,-12,.1,2300);
-    const coordinates=property?.coordinates||(city==='Tokyo'?[35.6464,139.6532]:[14.5727,120.9915]);
     const sunlight=siteSunlight(property?.measurement_date||property?.date,coordinates,property?.source==='synthetic');
     const solarPosition=(direction,scale)=>V(direction.x*scale,3.5+direction.y*scale,direction.z*scale);
     const arcGeo=new THREE.BufferGeometry().setFromPoints(sunlight.filter(d=>d.y>0).map(d=>solarPosition(d,11)));
