@@ -1,0 +1,167 @@
+{
+  "sourceName": "NASA POWER Hourly API",
+  "sources": [
+    "SYN1DEG",
+    "POWER"
+  ],
+  "date": "2024-06-15",
+  "timeStandard": "LST",
+  "units": "kWh/m² per hour",
+  "coordinates": {
+    "latitude": 35.6464,
+    "longitude": 139.6532
+  },
+  "requestUrl": "https://power.larc.nasa.gov/api/temporal/hourly/point?parameters=ALLSKY_SFC_SW_DWN%2CALLSKY_SFC_SW_DNI%2CALLSKY_SFC_SW_DIFF&community=RE&longitude=139.6532&latitude=35.6464&start=20240615&end=20240615&format=JSON&time-standard=LST",
+  "retrievedAt": "2026-12-05T09:08:18.761Z",
+  "parameters": {
+    "ghi": "ALLSKY_SFC_SW_DWN",
+    "dni": "ALLSKY_SFC_SW_DNI",
+    "dhi": "ALLSKY_SFC_SW_DIFF"
+  },
+  "hours": [
+    {
+      "hour": 0,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    },
+    {
+      "hour": 1,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    },
+    {
+      "hour": 2,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    },
+    {
+      "hour": 3,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    },
+    {
+      "hour": 4,
+      "ghiKwhM2": 0.00725,
+      "dniKwhM2": 0.0047,
+      "dhiKwhM2": 0.009949999999999999
+    },
+    {
+      "hour": 5,
+      "ghiKwhM2": 0.09545000000000001,
+      "dniKwhM2": 0.10133,
+      "dhiKwhM2": 0.07872
+    },
+    {
+      "hour": 6,
+      "ghiKwhM2": 0.25473,
+      "dniKwhM2": 0.18818000000000001,
+      "dhiKwhM2": 0.18153
+    },
+    {
+      "hour": 7,
+      "ghiKwhM2": 0.44658,
+      "dniKwhM2": 0.38295,
+      "dhiKwhM2": 0.22585
+    },
+    {
+      "hour": 8,
+      "ghiKwhM2": 0.57738,
+      "dniKwhM2": 0.29143,
+      "dhiKwhM2": 0.33141000000000004
+    },
+    {
+      "hour": 9,
+      "ghiKwhM2": 0.81972,
+      "dniKwhM2": 0.6612899999999999,
+      "dhiKwhM2": 0.24273
+    },
+    {
+      "hour": 10,
+      "ghiKwhM2": 0.92047,
+      "dniKwhM2": 0.7165900000000001,
+      "dhiKwhM2": 0.23664
+    },
+    {
+      "hour": 11,
+      "ghiKwhM2": 0.96903,
+      "dniKwhM2": 0.75283,
+      "dhiKwhM2": 0.22372
+    },
+    {
+      "hour": 12,
+      "ghiKwhM2": 0.89878,
+      "dniKwhM2": 0.69009,
+      "dhiKwhM2": 0.36518
+    },
+    {
+      "hour": 13,
+      "ghiKwhM2": 0.6255499999999999,
+      "dniKwhM2": 0.18715,
+      "dhiKwhM2": 0.39982999999999996
+    },
+    {
+      "hour": 14,
+      "ghiKwhM2": 0.27435000000000004,
+      "dniKwhM2": 0.00098,
+      "dhiKwhM2": 0.22616999999999998
+    },
+    {
+      "hour": 15,
+      "ghiKwhM2": 0.2758,
+      "dniKwhM2": 0.00015,
+      "dhiKwhM2": 0.23292
+    },
+    {
+      "hour": 16,
+      "ghiKwhM2": 0.15202000000000002,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0.12884
+    },
+    {
+      "hour": 17,
+      "ghiKwhM2": 0.07553,
+      "dniKwhM2": 0.0012,
+      "dhiKwhM2": 0.06611
+    },
+    {
+      "hour": 18,
+      "ghiKwhM2": 0.013730000000000001,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0.013609999999999999
+    },
+    {
+      "hour": 19,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    },
+    {
+      "hour": 20,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    },
+    {
+      "hour": 21,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    },
+    {
+      "hour": 22,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    },
+    {
+      "hour": 23,
+      "ghiKwhM2": 0,
+      "dniKwhM2": 0,
+      "dhiKwhM2": 0
+    }
+  ]
+}

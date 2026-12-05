@@ -1,5 +1,5 @@
 import React,{lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowDown,ArrowUpRight,Cpu,Globe2,Layers3,Pause,Play,Workflow} from 'lucide-react';
+import {ArrowDown,ArrowUpRight,Cpu,Globe2,Layers3,Pause,Play,RotateCcw,Workflow} from 'lucide-react';
 import {drawSpacecraft} from './spacecraft';
 import {createGlobeSurface} from './earth-surface';
 import {defaultCity,siteCoordinates} from './study-sites';
@@ -19,8 +19,8 @@ const clamp=x=>Math.max(0,Math.min(1,x)),smooth=(a,b,x)=>{const v=clamp((x-a)/(b
 const lerp=(a,b,t)=>a+(b-a)*t;
 const FlightStage=lazy(()=>import('./FlightStage'));
 
-function HalftoneSpace({paused,progressRef,property}){
-  const ref=useRef(null),settings=useRef(null);settings.current={paused,property};
+function HalftoneSpace({paused,progressRef,property,groundReady}){
+  const ref=useRef(null),settings=useRef(null);settings.current={paused,property,groundReady};
   useEffect(()=>{
     const el=ref.current,ctx=el.getContext('2d'),field=document.createElement('canvas'),f=field.getContext('2d',{willReadFrequently:true});
     let w=1,h=1,step=4,row=7,cols=1,rows=1,seed=[],land,raf,t=0,prev=0,visible=true,dragging=false,lastX=0,longitude=0,dirty=true,closed=false,previousProgress=-1,previousSite;
@@ -34,13 +34,14 @@ function HalftoneSpace({paused,progressRef,property}){
     let surface=null,textureRequested=false;
     function render(now){
       raf=requestAnimationFrame(render);const moving=!settings.current.paused&&!reduced.matches;
-      const progress=progressRef.current;
+      const currentProgress=progressRef.current;
+      const progress=Math.min(currentProgress,.521);
       if(previousSite!==settings.current.property){dirty=true;previousSite=settings.current.property;}
       if(progress>.075&&!textureRequested){
         textureRequested=true;
         createGlobeSurface(w<740?340:544).then(draw=>{if(!closed){surface=draw;dirty=true;el.dataset.surface='nasa-blue-marble';}}).catch(()=>{});
       }
-      if(progress>.525||!visible||document.hidden||now-prev<37||(!moving&&!dirty&&Math.abs(progress-previousProgress)<.00001))return;
+      if((currentProgress>.525&&settings.current.groundReady)||!visible||document.hidden||now-prev<34||(!moving&&!dirty&&Math.abs(progress-previousProgress)<.00001))return;
       previousProgress=progress;
       if(moving)t+=Math.min(.10,(now-prev)/1000);prev=now;dirty=false;
       if(cols<2||rows<2)return;
@@ -127,6 +128,8 @@ function HalftoneSpace({paused,progressRef,property}){
 const chapterStops=[0,.16,.34,.50,.645,.765,.885,.993];
 const chapterNames=['Home','Spacecraft','Region','District','Rooftop','Storage','Compute','Network'];
 const cutovers=[0,.095,.269,.466,.591,.717,.829,.956];
+const guidedTravel=[0,2100,2750,2300,2300,1900,2000,2000];
+const guidedHold=1750;
 const format=(value,digits=1)=>Number.isFinite(value)?value.toLocaleString('en-US',{maximumFractionDigits:digits}):'—';
 
 function chaptersFor(state){
@@ -146,49 +149,127 @@ function chaptersFor(state){
 }
 
 export default function Home({onExplore,state}){
-  const root=useRef(null),sticky=useRef(null),progress=useRef(0),chapterId=useRef(0);
+  const root=useRef(null),sticky=useRef(null),progress=useRef(0),chapterId=useRef(0),controls=useRef(null);
   const [paused,setPaused]=useState(false),[chapter,setChapter]=useState(0),[surfaceReady,setSurfaceReady]=useState(false);
+  const [groundReady,setGroundReady]=useState(false),[playback,setPlayback]=useState('idle');
   const data=chaptersFor(state),article=data[chapter];
-  function travel(index,animate=true){
-    const element=root.current,viewport=sticky.current;
-    if(!element||!viewport)return;
-    const top=element.getBoundingClientRect().top+scrollY;
-    const distance=Math.max(1,element.offsetHeight-viewport.offsetHeight);
-    window.scrollTo({top:top+chapterStops[index]*distance,behavior:animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
-  }
+  const travel=index=>controls.current?.travel(index);
+  const togglePlayback=()=>controls.current?.togglePlayback();
   useLayoutEffect(()=>{
     const rootNode=root.current,stage=sticky.current;
-    let frame=0,linkFrame=0,loaded=false;
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    let frame=0,linkFrame=0,flightFrame=0,pauseTimer=0,loaded=false,playing=false;
+    let expectedScroll=null;
+    const distance=()=>Math.max(1,rootNode.offsetHeight-Math.max(stage.offsetHeight,window.innerHeight));
+    function seek(value){
+      expectedScroll=rootNode.getBoundingClientRect().top+window.scrollY+value*distance();
+      window.scrollTo({top:expectedScroll,behavior:'instant'});
+      schedule();
+    }
+    function preloadSurface(){
+      if(loaded)return;
+      loaded=true;setSurfaceReady(true);
+    }
+    function stop(status='idle'){
+      playing=false;expectedScroll=null;
+      cancelAnimationFrame(flightFrame);flightFrame=0;
+      clearTimeout(pauseTimer);pauseTimer=0;
+      setPlayback(status);
+    }
+    function flyTo(index,guided,onArrival){
+      const from=clamp(-rootNode.getBoundingClientRect().top/distance()),to=chapterStops[index];
+      const travelDistance=Math.abs(to-from);
+      if(reduced.matches||travelDistance<.001){seek(to);onArrival?.();return;}
+      const duration=guided?guidedTravel[index]*Math.min(1,Math.max(.43,travelDistance/(to-chapterStops[index-1])))
+        :Math.min(1500,440+travelDistance*1150);
+      let start=null;
+      function fly(now){
+        if(start===null)start=now;
+        const elapsed=clamp((now-start)/duration);
+        const easing=.5-.5*Math.cos(Math.PI*elapsed);
+        seek(lerp(from,to,easing));
+        if(elapsed<1)flightFrame=requestAnimationFrame(fly);
+        else{flightFrame=0;onArrival?.();}
+      }
+      flightFrame=requestAnimationFrame(fly);
+    }
+    function nextChapter(){
+      if(!playing)return;
+      const current=clamp(-rootNode.getBoundingClientRect().top/distance());
+      const next=chapterStops.findIndex(stop=>stop>current+.002);
+      if(next<0){stop('finished');return;}
+      flyTo(next,true,()=>{
+        if(next===chapterStops.length-1){stop('finished');return;}
+        pauseTimer=window.setTimeout(nextChapter,guidedHold);
+      });
+    }
+    function interrupt(){
+      if(playing||flightFrame)stop(playing?'paused':'idle');
+    }
+    function scroll(){
+      if(expectedScroll!==null&&Math.abs(window.scrollY-expectedScroll)>3)interrupt();
+      schedule();
+    }
+    function scrollKey(event){
+      if(!['ArrowDown','ArrowUp','PageUp','PageDown','Home','End',' '].includes(event.key))return;
+      if(event.key===' '&&event.target.closest?.('button,a,input,textarea,select'))return;
+      interrupt();
+    }
+    function visibility(){if(document.hidden)interrupt();}
+    controls.current={
+      travel(index){stop();flyTo(index,false);},
+      togglePlayback(){
+        if(playing){stop('paused');return;}
+        stop('playing');
+        if(progress.current>=chapterStops.at(-1)-.002)seek(0);
+        playing=true;preloadSurface();nextChapter();
+      },
+    };
     function openChapter(){
       const [page,query]=location.hash.slice(1).split('?');
       const name=new URLSearchParams(query).get('chapter');
       const index=page==='home'&&name?chapterNames.findIndex(label=>label.toLowerCase()===name.toLowerCase()):-1;
       if(index<0)return;
       cancelAnimationFrame(linkFrame);
-      linkFrame=requestAnimationFrame(()=>{travel(index,false);measure();});
+      linkFrame=requestAnimationFrame(()=>{stop();seek(chapterStops[index]);});
     }
     function measure(){
-      frame=0;const length=Math.max(1,rootNode.offsetHeight-stage.offsetHeight);
-      const t=clamp(-rootNode.getBoundingClientRect().top/length);
+      frame=0;
+      const t=clamp(-rootNode.getBoundingClientRect().top/distance());
       progress.current=t;
       const index=cutovers.reduce((last,stop,i)=>t>=stop?i:last,0);
-      if(chapterId.current!==index){chapterId.current=index;setChapter(index);}
-      if(t>.24&&!loaded){loaded=true;setSurfaceReady(true);}
+      if(chapterId.current!==index){
+        stage.dataset.flightDirection=index>chapterId.current?'forward':'backward';
+        chapterId.current=index;setChapter(index);
+      }
+      if(t>.18)preloadSurface();
       stage.style.setProperty('--intro-opacity',String(1-smooth(.015,.087,t)));
       stage.style.setProperty('--intro-rise',String(-65*smooth(0,.12,t))+'px');
-      stage.style.setProperty('--space-opacity',String(1-smooth(.455,.519,t)));
-      stage.style.setProperty('--ground-opacity',String(smooth(.450,.515,t)));
+      stage.style.setProperty('--space-opacity',String(1-smooth(.445,.526,t)));
+      stage.style.setProperty('--ground-opacity',String(smooth(.432,.523,t)));
+      stage.style.setProperty('--orbit-vignette',String(smooth(.065,.245,t)));
       stage.style.setProperty('--route-progress',String(t));
     }
     function schedule(){if(!frame)frame=requestAnimationFrame(measure);}
     const observer=new ResizeObserver(schedule);observer.observe(rootNode);observer.observe(stage);
-    window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);window.addEventListener('hashchange',openChapter);measure();openChapter();
-    return()=>{observer.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(linkFrame);window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);window.removeEventListener('hashchange',openChapter);};
+    window.addEventListener('scroll',scroll,{passive:true});window.addEventListener('resize',schedule);window.addEventListener('hashchange',openChapter);
+    window.addEventListener('wheel',interrupt,{passive:true});window.addEventListener('touchmove',interrupt,{passive:true});
+    window.addEventListener('keydown',scrollKey);document.addEventListener('visibilitychange',visibility);reduced.addEventListener('change',interrupt);
+    measure();openChapter();
+    return()=>{
+      controls.current=null;observer.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(linkFrame);cancelAnimationFrame(flightFrame);clearTimeout(pauseTimer);
+      window.removeEventListener('scroll',scroll);window.removeEventListener('resize',schedule);window.removeEventListener('hashchange',openChapter);
+      window.removeEventListener('wheel',interrupt);window.removeEventListener('touchmove',interrupt);window.removeEventListener('keydown',scrollKey);
+      document.removeEventListener('visibilitychange',visibility);reduced.removeEventListener('change',interrupt);
+    };
   },[]);
+  const guideLabel={idle:'Play guided flight',playing:'Pause guided flight',paused:'Resume guided flight',finished:'Replay guided flight'}[playback];
+  const GuideIcon=playback==='playing'?Pause:playback==='finished'?RotateCcw:Play;
+  const guideControl=<button type="button" className="flight-guide" onClick={togglePlayback}><GuideIcon size={13} aria-hidden="true"/>{guideLabel}</button>;
   return <main className="flight-journey" ref={root}>
-    <div className={'home-page flight-sticky '+(chapter?'in-flight':'at-home')} ref={sticky} data-flight-chapter={chapterNames[chapter].toLowerCase()}>
-      <div className="flight-orbital-layer" aria-hidden={chapter>=3} inert={chapter>=3?'':undefined}><HalftoneSpace paused={paused} progressRef={progress} property={state?.property}/></div>
-      {surfaceReady&&<div className="flight-ground-layer" aria-hidden={chapter<3} inert={chapter<3?'':undefined}><Suspense fallback={null}><FlightStage progressRef={progress} state={state} paused={paused}/></Suspense></div>}
+    <div className={'home-page flight-sticky '+(chapter?'in-flight':'at-home')} ref={sticky} data-flight-chapter={chapterNames[chapter].toLowerCase()} data-ground-ready={groundReady} data-motion-paused={paused}>
+      <div className="flight-orbital-layer" aria-hidden={chapter>=3} inert={chapter>=3?'':undefined}><HalftoneSpace paused={paused} progressRef={progress} property={state?.property} groundReady={groundReady}/></div>
+      {surfaceReady&&<div className="flight-ground-layer" aria-hidden={chapter<3} inert={chapter<3?'':undefined}><Suspense fallback={null}><FlightStage progressRef={progress} state={state} paused={paused} onReady={()=>setGroundReady(true)}/></Suspense></div>}
       <header className="home-nav"><a className="home-brand" href="#home" onClick={e=>{e.preventDefault();travel(0);}} aria-label="Helios home"><svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="currentColor" fill="none" strokeWidth="2.6">{Array.from({length:12},(_,i)=><path key={i} d="M16 1v6" transform={'rotate('+i*30+' 16 16)'}/>)}<circle cx="16" cy="16" r="5.4"/></g></svg>Helios</a><nav aria-label="Platform navigation"><a href="#atlas">Energy Atlas</a><a href="#fabric">Energy Fabric</a><a href="#factory">Agent Factory</a></nav><a className="home-enter" href="#atlas">Enter workspace <ArrowUpRight size={13}/></a></header>
       <div className="home-copy" aria-hidden={chapter>0} inert={chapter>0?'':undefined}><h1><span>Discover energy from space.</span>Optimize it on Earth.</h1><p>An autonomous energy operating system for rooftop solar, battery storage, and AI computing.</p><div className="home-cta"><button onClick={onExplore}>Explore in 3D <ArrowUpRight size={15}/></button></div></div>
       {article&&<section className="flight-editorial" key={chapter} aria-label={article.label}>
@@ -196,9 +277,10 @@ export default function Home({onExplore,state}){
         <dl><dt>{article.measure[0]}</dt><dd>{article.measure[1]}</dd></dl>
         <a className="flight-open" href={'#'+article.link[1]}>{article.link[0]} <ArrowUpRight size={14}/></a>
       </section>}
-      {!chapter&&<><button className="start-descent" onClick={()=>travel(1)}><ArrowDown size={13}/>Scroll to fly</button><div className="home-bottom"><div className="home-tools"><a href="#map"><Globe2/>Tokyo house</a><a href="#fabric"><Layers3/>Energy digital twin</a><a href="#computing"><Cpu/>Compute scheduling</a><a href="#factory"><Workflow/>Policy verification</a></div></div></>}
-      {chapter>0&&<div className="flight-nav-wrap"><div className="flight-nav-line"><i/></div><nav aria-label="Flight chapters" className="flight-nav">{chapterNames.map((name,i)=><button aria-label={'Fly to '+name.toLowerCase()} title={name} key={name} aria-current={i===chapter?'step':undefined} onClick={()=>travel(i)}><i/><span>{name}</span></button>)}</nav></div>}
-      <button className="home-motion flight-motion" onClick={()=>setPaused(!paused)} aria-label={paused?'Play orbital animation':'Pause orbital animation'} title={paused?'Play orbital animation':'Pause orbital animation'}>{paused?<Play size={12}/>:<Pause size={12}/>}</button>
+      {!chapter&&<div className="home-bottom"><div className="home-tools"><a href="#map"><Globe2/>Tokyo house</a><a href="#fabric"><Layers3/>Energy digital twin</a><a href="#computing"><Cpu/>Compute scheduling</a><a href="#factory"><Workflow/>Policy verification</a></div></div>}
+      <div className="flight-start-actions">{!chapter&&<button type="button" className="start-descent" onClick={()=>travel(1)}><ArrowDown size={13} aria-hidden="true"/>Scroll to fly</button>}{guideControl}</div>
+      {chapter>0&&<div className="flight-nav-wrap"><div className="flight-nav-line" aria-hidden="true"><i/></div><nav aria-label="Flight chapters" className="flight-nav">{chapterNames.map((name,i)=><button aria-label={'Fly to '+name.toLowerCase()} title={name} key={name} aria-current={i===chapter?'step':undefined} onClick={()=>travel(i)}><i/><span>{name}</span></button>)}</nav></div>}
+      <button type="button" className="home-motion flight-motion" onClick={()=>setPaused(current=>!current)} aria-label={paused?'Play orbital animation':'Pause orbital animation'} title={paused?'Play orbital animation':'Pause orbital animation'}>{paused?<Play size={12}/>:<Pause size={12}/>}</button>
     </div>
   </main>;
 }

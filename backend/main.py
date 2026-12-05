@@ -2,6 +2,7 @@
 
 import os
 from contextlib import asynccontextmanager
+from hmac import compare_digest
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -12,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from . import rooftop_map
 from .blender_analysis import BlenderAnalysisError, analyze_rooftop
 from .map_data import CATALOG, MapUnavailable, PublicMapData, Viewport
-from .models import BlenderAnalysis, Conditions, Empty, Finance, Market, NetworkConditions, Objective, Rooftop
+from .models import BlenderAnalysis, City, Conditions, Empty, Finance, Market, NetworkConditions, Objective, Rooftop
 from .planner import Planner, read_settings
 from .workspace import BusyError, Workspace
 
@@ -39,6 +40,24 @@ def create_app(data_dir=None):
     app = FastAPI(title="HELIOS Energy Operations", version="1.0.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
                        allow_methods=["GET","POST"], allow_headers=["Content-Type"])
+
+    proxy_token = os.getenv("HELIOS_SITE_PROXY_TOKEN", "").strip().encode("utf-8")
+    if not proxy_token and os.getenv("HELIOS_REQUIRE_SITE_PROXY") == "1":
+        raise RuntimeError("HELIOS_SITE_PROXY_TOKEN must be set for this deployment.")
+    if proxy_token:
+        @app.middleware("http")
+        async def authenticate_site_proxy(request: Request, call_next):
+            path = request.url.path
+            public_health = path == "/api/health" and request.method in {"GET", "HEAD"}
+            if (path == "/api" or path.startswith("/api/")) and not public_health:
+                scheme, _, token = request.headers.get("authorization", "").partition(" ")
+                valid_token = compare_digest(token.encode("utf-8"), proxy_token)
+                if scheme.lower() != "bearer" or not valid_token:
+                    return JSONResponse(
+                        status_code=401, content={"detail": "Sites proxy authentication required."},
+                        headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
+                    )
+            return await call_next(request)
 
     @app.exception_handler(BusyError)
     async def busy_handler(request: Request, error: BusyError):
@@ -67,6 +86,20 @@ def create_app(data_dir=None):
     @app.get("/api/map/layers")
     def map_layers():
         return CATALOG
+
+    @app.get("/api/map/identify-roof")
+    def identify_roof(city: City, latitude: float = Query(ge=-90, le=90), longitude: float = Query(ge=-180, le=180)):
+        try:
+            site = rooftop_map.detect(city, latitude=latitude, longitude=longitude, require_inside=True)
+        except ValueError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        model = site.get("roof_model", {})
+        fit = model.get("roof_fit", {})
+        return {"site_id": site["id"], "footprint_id": site["footprint_id"],
+                "match_method": "point-in-polygon", "roof_outline": site["roof_outline"],
+                "footprint_area_m2": site["footprint_area_m2"], "building_id": model.get("building_id"),
+                "footprint_iou": model.get("footprint_iou"), "roof_facets": fit.get("facet_count"),
+                "roof_returns": fit.get("roof_returns")}
 
     @app.get("/api/map/features")
     def map_features(south: float, west: float, north: float, east: float):

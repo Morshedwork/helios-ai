@@ -6,7 +6,11 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
+
 from .satellite import SITES
+from .survey_roof import ENVELOPE, SURVEY, surveyed_building
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "frontend" / "public" / "assets"
@@ -83,7 +87,7 @@ def distance_squared(point, outline):
     return 0.0 if inside else nearest
 
 
-def detect(city, *, footprint_id=None, latitude=None, longitude=None):
+def detect(city, *, footprint_id=None, latitude=None, longitude=None, require_inside=False):
     origin, east_scale, buildings = footprints(city)
     if footprint_id is not None:
         selected = buildings.get(footprint_id)
@@ -93,6 +97,8 @@ def detect(city, *, footprint_id=None, latitude=None, longitude=None):
         point = projected((latitude, longitude), origin, east_scale)
         distance, _, footprint_id = min((distance_squared(point, building.plane), building.area, index)
                                          for index, building in buildings.items())
+        if require_inside and distance > 1e-8:
+            raise ValueError("This point falls outside a mapped building. Select a point inside the roof outline.")
         if distance > SEARCH_RADIUS_M ** 2:
             raise ValueError(f"No mapped building footprint within {SEARCH_RADIUS_M} m of that point.")
         selected = buildings[footprint_id]
@@ -108,14 +114,34 @@ def detect(city, *, footprint_id=None, latitude=None, longitude=None):
                  for index, building in buildings.items() if index != footprint_id]
     near = [buildings[index] for distance, index in sorted(neighbors)
             if 0 < distance <= radius ** 2][:NEIGHBOR_LIMIT]
-    return {"id": f"{city.lower()}-footprint-{footprint_id}", "footprint_id": footprint_id,
+    details = {"id": f"{city.lower()}-footprint-{footprint_id}", "footprint_id": footprint_id,
             "roof_outline": [list(point) for point in (*selected.outline, selected.outline[0])],
             "footprint_area_m2": round(selected.area, 2), "coordinates": coordinates,
             "geometry_source": "OpenStreetMap building footprint with modeled roof dimensions",
             "outline_xy_m": local_outline(selected), "obstruction_outlines_xy_m": [local_outline(n) for n in near]}
+    if city == "Tokyo" and footprint_id == FOCUS_SITE["footprint_id"] and (SURVEY.is_file() or ENVELOPE.is_file()):
+        model = surveyed_building()
+        if model["footprint_id"] != footprint_id:
+            raise ValueError("The surveyed building is associated with a different map footprint.")
+        shift_e, shift_n = projected(model["origin"],coordinates,east_scale)
+        plans = [face for face in model["surfaces"] if face["kind"]=="ground"]
+        basis = "ground outline"
+        if not plans:
+            plans=[face for face in model["surfaces"] if face["kind"]=="roof"]
+            basis="roof projection"
+        survey_plan=unary_union([Polygon([(e+shift_e,n+shift_n) for e,n,_ in face["vertices"]]) for face in plans])
+        osm_plan=Polygon(details["outline_xy_m"])
+        overlap=survey_plan.intersection(osm_plan).area/survey_plan.union(osm_plan).area
+        if overlap<.5:
+            raise ValueError("The survey and selected OpenStreetMap building footprints do not coincide.")
+        model={**model,"osm_footprint_overlap":round(overlap,4),"overlap_basis":basis}
+        details.update(roof_model=model, geometry_source=model.get("geometry_basis", model["source"]["name"]))
+    return details
 
 
 def saved_geometry(property_info):
     if property_info.get("footprint_id") is None:
         return None
+    if property_info.get("id") == FOCUS_SITE["id"] and (SURVEY.is_file() or ENVELOPE.is_file()):
+        return detect(FOCUS_SITE["city"], footprint_id=FOCUS_SITE["footprint_id"])
     return {key: property_info[key] for key in GEOMETRY_FIELDS}

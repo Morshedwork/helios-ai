@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import date
-from math import isclose
+from math import atan2, degrees, isclose
 from pathlib import Path
 from uuid import uuid4
 
@@ -51,7 +51,8 @@ class Workspace:
             self.state["agents"] = dict(AGENTS)
             if self.state["run"]["status"] == "running":
                 self.state["run"].update(status="failed", error="Application stopped during the previous run.")
-            if "network" not in self.state:
+            updated = self.refresh_survey()
+            if updated or "network" not in self.state:
                 self.update_network({}, log=False)
             self.save()
             return
@@ -118,7 +119,49 @@ class Workspace:
                 f"{satellite.SITES[city]['neighborhood']} rooftop {geometry['footprint_id']}")
         defaults = {"name": name, "area_m2": geometry["footprint_area_m2"]}
         prop = satellite.assess({**defaults, **fields}, self.cache, fetch=fetch)
-        return {**prop, "resource_coordinates": prop["coordinates"], **geometry}
+        prop = {**prop, "resource_coordinates": prop["coordinates"], **geometry}
+        if "roof_model" in prop:
+            from .blender_analysis import fitted_estimate
+            return fitted_estimate(prop)
+        return prop
+
+    def refresh_survey(self):
+        """Upgrade earlier Setagaya assessments while retaining options and investment records."""
+        focus = rooftop_map.FOCUS_SITE
+        geometry = rooftop_map.detect(focus["city"], footprint_id=focus["footprint_id"])
+        model = geometry.get("roof_model")
+        if not model:
+            return False
+        from .blender_analysis import survey_profile_version
+        def renew(record):
+            if not record or record.get("id") != focus["id"]:
+                return record
+            if (record.get("roof_model", {}).get("revision") == model["revision"]
+                    and record.get("survey_profile_version") == survey_profile_version(record)):
+                return record
+            fields = {key:record[key] for key in ASSESSMENT_FIELDS if key in record}
+            return {**record, **self.assess_site({**fields,"city":focus["city"]},geometry,fetch=False)}
+        original = self.state["property"]
+        current = renew(original)
+        self.state["listings"] = [renew(entry) for entry in self.state["listings"]]
+        self.state["listing"] = renew(self.state["listing"])
+        for index,entry in enumerate(self.state["catalog"]):
+            revised = renew(entry)
+            if revised is not entry:
+                case = roof_conditions(revised)
+                revised["finance"]=calculate_finance({**case,**self.state["investor"],"annual_rent":revised["annual_rent"]},
+                                                       simulate(case), revised)
+                self.state["catalog"][index]=revised
+        if current is original:
+            return False
+        self.state["property"] = current
+        conditions = dict(self.state["conditions"])
+        if conditions["scenario"]=="rooftop":
+            conditions["solar_profile"]=current["solar_profile"]
+            if isclose(conditions["solar_kwh"],original["daily_generation_kwh"],abs_tol=.001):
+                conditions["solar_kwh"]=current["daily_generation_kwh"]
+        self.recalculate(conditions)
+        return True
 
     def analysis(self, data, register=False):
         start = time.perf_counter()
@@ -178,6 +221,9 @@ class Workspace:
             "specific_yield_kwh_kw": sum(prop["irradiation"]) * .80,
             **overrides,
         }
+        modeled = self.active_roof_profile()
+        if modeled is not None:
+            settings["selected_roof_profile"] = modeled
         network = simulate_network(settings, self.policy())
         baseline = network["baseline"]["summary"]
         optimized = network["optimized"]["summary"]
@@ -210,6 +256,9 @@ class Workspace:
         network["resource"] = {"source": prop["source"], "source_name": prop["source_name"],
                                "measurement_date": prop["measurement_date"],
                                "coordinates": prop.get("resource_coordinates", prop["coordinates"])}
+        if "selected_roof_profile" in settings:
+            network["resource"]["selected_roof"] = {"id": prop["id"], "name": prop["name"],
+                                                    "basis": "Blender roof and obstruction model"}
         network["policy_version"] = self.state["factory"]["deployed_version"] or "reference-preview"
         self.update(network_controls=overrides, network=network)
         if log:
@@ -223,7 +272,7 @@ class Workspace:
         start = time.perf_counter()
         prop = self.state["property"]
         conditions = dict(conditions if conditions is not None else self.state["conditions"])
-        model = simulate(conditions, self.policy())
+        model = simulate(self.roof_dispatch_inputs(conditions), self.policy())
         b, o = model["baseline"]["summary"], model["optimized"]["summary"]
         if log:
             self.event("demand", "Measure load and flexibility", "hourly_load_profile",
@@ -340,7 +389,7 @@ class Workspace:
         start = time.perf_counter()
         updated = dict(self.state["factory"])
         candidate = factory.read_policy(self.root, updated["candidate_version"])
-        preview = simulate(self.state["conditions"],candidate)
+        preview = simulate(self.roof_dispatch_inputs(self.state["conditions"]),candidate)
         from .network import simulate_network
         regional_preview = simulate_network(self.state["network"]["inputs"], candidate)["optimized"]["summary"]
         if (not preview["optimized"]["summary"]["feasible"] or not regional_preview["feasible"]
@@ -360,11 +409,35 @@ class Workspace:
                    {"version":updated["deployed_version"],"preview":updated["preview"]},"Activate policy in the digital twin.",start)
         return True
 
-    def review_rooftop_physics(self, prop):
+    @staticmethod
+    def roof_study_site(prop):
+        return {key: prop[key] for key in ("id", "date", "area_m2", "capacity_kw", "irradiation")}
+
+    def active_roof_profile(self):
+        study = self.state.get("active_roof_study")
+        if study and study["site"] == self.roof_study_site(self.state["property"]):
+            return study["hourly_kwh"]
+        return None
+
+    def roof_dispatch_inputs(self, conditions):
+        modeled = self.active_roof_profile()
+        if modeled is None or conditions["scenario"] != "rooftop":
+            return conditions
+        return {**conditions, "solar_profile": modeled, "solar_kwh": sum(modeled)}
+
+    def review_rooftop_physics(self, prop, *, infer_orientation=False):
         from .blender_analysis import BlenderAnalysisError, analyze_rooftop
 
         start = time.perf_counter()
         settings = BlenderAnalysis()
+        orientation = "Default panel azimuth"
+        outline = prop.get("outline_xy_m")
+        if infer_orientation and outline:
+            edges = [(end[0] - start[0], end[1] - start[1])
+                     for start, end in zip(outline, outline[1:] + outline[:1])]
+            east, north = max(edges, key=lambda direction: direction[0] ** 2 + direction[1] ** 2)
+            settings = BlenderAnalysis(azimuth_deg=(degrees(atan2(east, north)) + 90) % 180)
+            orientation = "Roof axis inferred from the longest footprint edge"
         site = {key: prop[key] for key in ("city", "date", "coordinates", "area_m2", "capacity_kw")}
         request = {**site, **settings.model_dump(), "footprint_id": prop.get("footprint_id"),
                    "geometry_source": prop["geometry_source"]}
@@ -374,6 +447,7 @@ class Workspace:
             self.event("space", "Calculate rooftop solar physics", "blender_rooftop_physics", request,
                        {"error": str(error)}, "The requested Blender calculation failed.", start, "failed")
             raise
+        report.setdefault("orientation_basis", orientation)
         physics = self.event("space", "Calculate rooftop solar physics", "blender_rooftop_physics", request, report,
                              "Pass the modeled 24-hour generation profile to Energy Optimization.", start)
 
@@ -383,7 +457,7 @@ class Workspace:
             control.update(self.state["conditions"])
         # The regional and modeled profiles already include the historical all-sky resource.
         control["weather"] = "clear"
-        profiles = {"regional": prop["solar_profile"],
+        profiles = {"regional": prop.get("regional_solar_profile", prop["solar_profile"]),
                     "modeled": [row["modeled_kwh"] for row in report["hours"]]}
         policy = self.policy()
         inputs = {"physics_event_id": physics["id"], "city": prop["city"], "date": prop["date"],
@@ -429,6 +503,7 @@ class Workspace:
                    start, "failed" if issues else "completed")
         if issues:
             raise ValueError(" ".join(issues))
+        return profiles["modeled"]
 
     def mission_phase(self, phase):
         self.update(run={**self.state["run"], "phase": phase})
@@ -444,12 +519,18 @@ class Workspace:
         fields = ("generation", "gpu_hours", "required_gpu_hours", "unserved_gpu_hours",
                   "gpu_renewable_pct", "peak_import_kw", "cost", "feasible")
         cases = []
-        for label, result in (("Site estimate", network), ("25% less solar", reduced)):
+        scenarios = [("Site estimate", network), ("25% less solar", reduced)]
+        if "selected_roof_profile" in controls:
+            regional = {name: value for name, value in controls.items() if name != "selected_roof_profile"}
+            scenarios = [("Regional profile", simulate_network(regional, self.policy())),
+                         ("Mapped roof model", network), ("25% less solar", reduced)]
+        for label, result in scenarios:
             plan = result["optimized"]
             cases.append({"label": label, "scheduling": plan["strategy"], "storage": plan["battery_strategy"],
                           "policies_compared": result["evaluated_policies"],
+                          "selected_roof_kwh": result["rooftops"][0]["estimated_generation_kwh"],
                           **{key: plan["summary"][key] for key in fields}})
-        decision = ("Both scenarios met the workload and feeder constraints." if all(case["feasible"] for case in cases)
+        decision = ("All scenarios met the workload and feeder constraints." if all(case["feasible"] for case in cases)
                     else "At least one scenario missed a workload or feeder constraint. Review the shortfall before relying on the schedule.")
         self.event("compute", "Stress-test GPU scheduling", "compare_compute_scenarios",
                    {"solar_reduction_pct": 25, "deadline_hour": controls["deadline_hour"],
@@ -490,7 +571,15 @@ class Workspace:
                 "geometry_source": prop.get("geometry_source"),
             }})
         if rooftop_physics:
-            self.review_rooftop_physics(prop)
+            hourly_kwh = self.review_rooftop_physics(prop, infer_orientation=mission)
+            if mission and prop.get("footprint_id") is not None:
+                self.update(active_roof_study={"site": self.roof_study_site(prop), "hourly_kwh": hourly_kwh})
+                self.recalculate()
+                self.update_network({}, log=False)
+        elif mission and self.state.get("active_roof_study"):
+            self.update(active_roof_study=None)
+            self.recalculate()
+            self.update_network({}, log=False)
         if mission:
             self.mission_phase("compute")
         self.match({})

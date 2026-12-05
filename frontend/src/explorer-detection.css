@@ -181,3 +181,22 @@
 }
 
 .map-detection-error { color: var(--error); }
+
+.roof-inspection-strip, .roof-inspection-strip > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.roof-inspection-strip {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-block: 1px solid var(--line);
+  background: var(--sheet);
+}
+.roof-inspection-strip strong, .roof-inspection-strip small { display: block; }
+.roof-inspection-strip strong { font-size: 13px; font-weight: 600; color: var(--ink); }
+.roof-inspection-strip small { margin-top: 2px; color: var(--muted); font-size: 11px; }
+.roof-inspection-strip :is(a,button) { min-height: 34px; padding: 6px 12px; font-size: 12px; }
+.roof-outline-key { width: 15px; height: 17px; transform: rotate(-12deg); border: 2px solid #9b730e; background: #ffda6524; }

@@ -44,6 +44,8 @@ def _settings(inputs):
     s["outage_hours"] = sorted({hour_index(h, "outage_hours") for h in outages})
     if inputs.get("solar_profile") is not None:
         s["solar_profile"] = series(inputs["solar_profile"], "solar_profile")
+    if inputs.get("selected_roof_profile") is not None:
+        s["selected_roof_profile"] = series(inputs["selected_roof_profile"], "selected_roof_profile")
     return s
 
 
@@ -52,12 +54,15 @@ def _assets(s):
     ref = s.get("solar_profile", [max(0, math.sin(math.pi * (h - 6) / 12))
                                   if 6 <= h <= 18 else 0 for h in HOURS])
     roofs = []
+    solar_factor = s["solar_scale"] * WEATHER[s["weather"]]
     for i in range(20):
         capacity = s["site_capacity_kw"] * (1 if i == 0 else .68 + ((i * 7) % 17) * .043)
         offset = 0 if i == 0 else ((i * 5) % 15 - 7) / 15
-        daily = capacity * s["specific_yield_kwh_kw"] * s["solar_scale"] * WEATHER[s["weather"]]
+        daily = capacity * s["specific_yield_kwh_kw"] * solar_factor
         weights = [ref[h] * (1 + offset * (h-12)/12) for h in HOURS]
         profile = spread(daily, weights) if sum(weights) > 0 else [0.] * 24
+        if i == 0 and "selected_roof_profile" in s:
+            profile = [value * solar_factor for value in s["selected_roof_profile"]]
         roofs.append({"id": f"PV-{i+1:02}", "capacity_kw": capacity,
                       "solar_profile": profile, "estimated_generation_kwh": sum(profile)})
     batteries = [{"id": f"BESS-{i+1:02}", "capacity_kwh": s["battery_capacity_kwh"],

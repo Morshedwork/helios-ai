@@ -31,11 +31,18 @@ const flight=[
 function flightPath(anchors) {
   const roof=anchors['roof:0'];
   const cabinetShift=anchors['battery:0'].point.x-4.8;
+  const cabinetShiftZ=anchors['battery:0'].point.z-2.75;
+  const hallX=anchors.center.point.x-11,hallZ=anchors.center.point.z+13.1;
   const knots=flight.map(([p,[x,y,z],distance,bearing,elevation])=>{
     const roofWeight=clamp(1-Math.abs(p-.65)/.07);
     const cabinetWeight=clamp(Math.min((p-.65)/.075,(.85-p)/.065));
-    return [p,x*(1+roofWeight*(roof.width/7.8-1))+cabinetShift*cabinetWeight,
-      y+(roof.rise-1.65)*roofWeight,z,Math.log(distance*(1+roofWeight*(Math.sqrt(roof.width/7.8)-1))),bearing,elevation];
+    const hallWeight=clamp(Math.min((p-.785)/.065,(1-p)/.07));
+    const mapped=!!roof.bounds;
+    const roofHeight=mapped?roof.point.y*.78-4.1:roof.rise-1.65;
+    const roofScale=mapped?1.57*Math.sqrt(Math.max(roof.width,roof.depth)/9):Math.sqrt(roof.width/7.8);
+    return [p,x*(1+roofWeight*(roof.width/7.8-1))+cabinetShift*cabinetWeight+hallX*hallWeight+(mapped?roof.point.x*roofWeight:0),
+      y+roofHeight*roofWeight,z+cabinetShiftZ*cabinetWeight+hallZ*hallWeight+(mapped?roof.point.z*roofWeight:0),
+      Math.log(distance*(1+roofWeight*(roofScale-1))),bearing,elevation+(mapped?.20*roofWeight:0)];
   });
   // Hermite tangents preserve monotonic motion between stops without pausing at every camera key.
   const tangents=knots.map((key,i)=>key.map((v,c)=>{
@@ -58,12 +65,21 @@ function flightPath(anchors) {
   };
 }
 
-function focusName(p) {
-  if(p<.591) return 'district';
-  if(p<.717) return 'rooftop';
-  if(p<.829) return 'batteries';
-  if(p<.956) return 'compute';
-  return 'network';
+const phases=[['district',0],['rooftop',.591],['batteries',.717],['compute',.829],['network',.956]];
+const lightTransition=.015;
+
+function phaseAt(progress) {
+  return phases.findLast(([name,start])=>progress>=start)[0];
+}
+
+function sampleSun(progress,hours,sunlight,target) {
+  const next=phases.findIndex(([name,start],index)=>index>0&&Math.abs(progress-start)<lightTransition);
+  if(next<0)return target.copy(sunlight[hours[phaseAt(progress)]?.hour??12]);
+  const [phase,start]=phases[next];
+  const previousPhase=phases[next-1][0];
+  const fraction=clamp((progress-start+lightTransition)/(2*lightTransition));
+  const blend=fraction*fraction*(3-2*fraction);
+  return target.lerpVectors(sunlight[hours[previousPhase]?.hour??12],sunlight[hours[phase]?.hour??12],blend).normalize();
 }
 
 function selectedHours(network) {
@@ -97,7 +113,8 @@ function feederBranches(anchors) {
     if(!anchor) continue;
     const {x,z}=anchor;
     const street=z>10?9:z< -10?-11:9;
-    const points=[V(x,.28,z+3),V(x,.28,street),V(10.12,.28,street),V(10.12,.28,-10.36)];
+    const bus=anchors.center.point;
+    const points=[V(x,.28,z+3),V(x,.28,street),V(bus.x-.88,.28,street),V(bus.x-.88,.28,bus.z+2.74)];
     const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),trace);
     const dot=new THREE.Mesh(bead,light);
     const curve=new THREE.CurvePath();
@@ -107,11 +124,12 @@ function feederBranches(anchors) {
   return {group,routes};
 }
 
-function lowDetail(anchors) {
+function lowDetail(anchors,mapped) {
   const group=new THREE.Group(),shell=new THREE.MeshLambertMaterial({color:0xd1cec2});
   const cells=new THREE.MeshLambertMaterial({color:0x424e52}),concrete=new THREE.MeshLambertMaterial({color:0xbac2ba});
   function box(w,h,d,x,y,z,m) { const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);group.add(o);return o; }
   for(let i=0;i<20;i++){
+    if(anchors['roof:'+i].bounds)continue;
     const {point,width:w,depth:d,rise}=anchors['roof:'+i];const selected=i===0;
     box(w,point.y,d,point.x,point.y/2,point.z,shell);
     for(const s of [-1,1]){
@@ -130,14 +148,14 @@ function lowDetail(anchors) {
     }
   }
   for(let i=0;i<3;i++){const {point:p}=anchors['battery:'+i];box(1.1,1.62,1.84,p.x,.92,p.z,concrete);}
-  box(7.2,3.6,5.1,11,1.8,-13.1,concrete);
-  box(95,.30,77,0,-.32,0,new THREE.MeshLambertMaterial({color:0xe2e2d9}));
+  box(7.2,3.6,5.1,anchors.center.point.x,1.8,anchors.center.point.z,concrete);
+  if(!mapped)box(95,.30,77,0,-.32,0,new THREE.MeshLambertMaterial({color:0xe2e2d9}));
   return group;
 }
 
-export default function FlightStage({progressRef,state,paused=false}) {
+export default function FlightStage({progressRef,state,paused=false,onReady}) {
   const holder=useRef(null),runtime=useRef({});
-  runtime.current={state,paused,progressRef};
+  runtime.current={state,paused,progressRef,onReady};
   const property=state?.property;
   const city=property?.city||defaultCity;
   const [lat,lon]=siteCoordinates(city,property?.coordinates);
@@ -175,9 +193,21 @@ export default function FlightStage({progressRef,state,paused=false}) {
     const bounce=new THREE.DirectionalLight(0xdce9f4,.46);bounce.position.set(30,15,-20);scene.add(bounce);
     const sunlight=siteSunlight(property?.measurement_date||property?.date,[lat,lon],property?.source==='synthetic');
     const district=buildDistrict(true,property);
+    const mapped=district.mapped;
+    const cutPlane=new THREE.Plane(V(0,1,0),5000);
+    if(mapped&&!software){
+      renderer.localClippingEnabled=true;
+      mapped.group.traverse(mesh=>{
+        if(mesh.isMesh&&mesh.name!=='GSI orthophoto')mesh.material.clippingPlanes=[cutPlane];
+      });
+    }
+    host.dataset.roofSource=mapped?.source||'Scenario geometry';host.dataset.buildingId=mapped?.buildingId||'';
+    host.dataset.roofLod=String(mapped?.lod||'scenario');host.dataset.panelCount=String(mapped?.panelCount??property?.panel_count??0);
     const sampleFlight=flightPath(district.anchors);
     if(software){
-      const simple=lowDetail(district.anchors);disposeGroup(district.group);
+      const simple=lowDetail(district.anchors,mapped);
+      if(mapped){mapped.group.removeFromParent();simple.add(mapped.group);}
+      disposeGroup(district.group);
       district.group=simple;district.pipes=[];
     } else daylightMaterials(district.group);
     scene.add(district.group);
@@ -187,7 +217,7 @@ export default function FlightStage({progressRef,state,paused=false}) {
     ground.rotation.x=-Math.PI/2;ground.position.y=-1.31;ground.receiveShadow=true;scene.add(ground);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     let alive=true,visible=true,geo=null,redraw=true,width=1,height=1;
-    let time=0,prev=0,id=0,lastP=-1,lastNetwork=null,hours={},litHour=-1;
+    let time=0,prev=0,id=0,lastP=-1,lastNetwork=null,hours={},painted=false;
     const resize=()=>{
       width=Math.max(1,host.clientWidth);height=Math.max(1,host.clientHeight);
       renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();redraw=true;
@@ -195,7 +225,7 @@ export default function FlightStage({progressRef,state,paused=false}) {
     const ro=new ResizeObserver(resize);ro.observe(host);resize();
     const io=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;redraw=true;});io.observe(host);
     // Source layers use actual OSM building footprints, with scenario heights around the modeled block.
-    geographicContext(city,[lat,lon],48,39).then(map=>{
+    geographicContext(city,[lat,lon],mapped?0:48,mapped?0:39,mapped).then(map=>{
       if(!alive){disposeGroup(map);return;}
       geo=map;daylightMaterials(map);
       map.traverse(m=>{m.castShadow=false;});
@@ -203,19 +233,19 @@ export default function FlightStage({progressRef,state,paused=false}) {
       if(!software) renderer.shadowMap.needsUpdate=true;
     }).catch(()=>{});
     if(!software) renderer.shadowMap.needsUpdate=true;
-    const pos=new THREE.Vector3();
+    const pos=new THREE.Vector3(),direction=new THREE.Vector3(),lastDirection=new THREE.Vector3();
     function frame(now) {
       id=requestAnimationFrame(frame);
       const options=runtime.current;
       const p=clamp(Number(options.progressRef?.current)||0);
-      if(!visible||document.hidden||p<.43||now-prev<(software?110:32))return;
+      if(!visible||document.hidden||p<.30||now-prev<(software?58:26))return;
       const network=options.state?.network;
       if(network!==lastNetwork){hours=selectedHours(network);lastNetwork=network;redraw=true;}
-      const phase=focusName(p),row=hours[phase];
-      const hour=row?.hour??12;
-      if(hour!==litHour){
-        litHour=hour;redraw=true;
-        const direction=sunlight[hour],height=Math.max(0,direction.y);
+      const phase=phaseAt(p),row=hours[phase];
+      sampleSun(p,hours,sunlight,direction);
+      if(lastDirection.distanceToSquared(direction)>.00004){
+        lastDirection.copy(direction);redraw=true;
+        const height=Math.max(0,direction.y);
         sun.position.set(direction.x,direction.y,direction.z).multiplyScalar(80);
         sun.intensity=height>0?1.05+1.4*height:0;
         sky.intensity=.65+.65*Math.sqrt(height);
@@ -233,7 +263,23 @@ export default function FlightStage({progressRef,state,paused=false}) {
       camera.lookAt(shot.focus);
       host.dataset.flightPhase=phase;host.dataset.flightHour=row?String(row.hour):'';
       // The survey is visible during descent. At detail scale the modeled infrastructure fills the frame.
-      if(geo)geo.visible=!software||p<.58;
+      if(geo)geo.visible=mapped?(p<.60||p>.936):!software||p<.58;
+      if(mapped){
+        const proposed=p>=.612;
+        if(proposed!==mapped.modules.visible&&!software)renderer.shadowMap.needsUpdate=true;
+        mapped.modules.visible=proposed;
+        // The compute hall is a cutaway. Crop intervening houses along the viewing direction.
+        const cutaway=p>.828&&p<.939;
+        if(!software){
+          if(cutaway){
+            const direction=shot.focus.clone().sub(camera.position).normalize();
+            cutPlane.setFromNormalAndCoplanarPoint(direction,shot.focus.clone().addScaledVector(direction,-2.8));
+          }else{cutPlane.normal.set(0,1,0);cutPlane.constant=5000;}
+        }else{
+          mapped.house.visible=!cutaway;
+          mapped.context.children.forEach(o=>{if(o.name!=='GSI orthophoto')o.visible=!cutaway;});
+        }
+      }
       for(const pipe of district.pipes){
         const power=Number(row?.[pipe.key]||0), active=power>.00001;
         pipe.track.visible=active;
@@ -259,6 +305,7 @@ export default function FlightStage({progressRef,state,paused=false}) {
       const usage=clamp((row?.gpu_slots_used||0)/(network?.inputs?.gpu_slots||1));
       yard.lights.count=Math.round(60*usage);
       renderer.render(scene,camera);
+      if(!painted){painted=true;options.onReady?.();}
       lastP=p;redraw=false;
     }
     id=requestAnimationFrame(frame);
@@ -266,6 +313,6 @@ export default function FlightStage({progressRef,state,paused=false}) {
       alive=false;cancelAnimationFrame(id);ro.disconnect();io.disconnect();disposeGroup(scene);
       scene.environment?.dispose();sun.shadow.dispose();renderer.dispose?.();node.remove();
     };
-  },[city,lat,lon,property?.area_m2,property?.panel_count,property?.measurement_date,property?.date,property?.source]);
+  },[city,lat,lon,property?.id,property?.roof_model?.building_id,property?.roof_model?.lod,property?.area_m2,property?.panel_count,property?.measurement_date,property?.date,property?.source]);
   return <div ref={holder} className="flight-stage" role="img" aria-label="Scroll-driven three-dimensional flight from the mapped neighborhood to a solar roof, shared battery storage, and a GPU compute hall." style={{position:'absolute',inset:0,overflow:'hidden',pointerEvents:'none',background:'#f7f7f4'}}/>;
 }

@@ -1,0 +1,57 @@
+.plateau-view {
+  display: grid;
+  grid-template-rows: minmax(225px, 1fr) auto auto;
+  min-width: 0;
+  min-height: 0;
+  background: #d8ded5;
+}
+
+.plateau-view-stage { position: relative; min-height: 0; }
+.plateau-view-canvas { position: absolute; inset: 0; }
+.plateau-view-canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.plateau-view-message { position: absolute; inset: 0; margin: auto; width: min(300px, 80%); height: fit-content; font-size: 14px; color: #3a453d; }
+
+.plateau-view-actions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px #16271e24;
+}
+
+.plateau-view-actions button { display: grid; place-items: center; width: 38px; height: 38px; color: var(--ink); }
+.plateau-view-actions button + button { border-top: 1px solid var(--line); }
+.plateau-view-actions button:hover { background: var(--surface); }
+.plateau-view-hint { position: absolute; bottom: 12px; left: 12px; background: #fdfdf4ed; color: #344035; border-radius: 4px; padding: 5px 8px; font-size: 11px; }
+.plateau-view-angles { position:absolute;bottom:12px;right:12px;display:flex;gap:2px;padding:3px;border:1px solid #b6b8af;background:#faf9f1f5;border-radius:8px;box-shadow:0 2px 10px #202b2017; }
+.plateau-view-angles button { display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:5px;font-size:12px;color:#485148; }
+.plateau-view-angles button[aria-pressed="true"] { background:#354b3d;color:#fff; }
+.plateau-view-canvas:focus-visible { outline:2px solid #476c54;outline-offset:-2px; }
+
+.plateau-view-credit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.plateau-view-credit a { text-decoration: underline; text-underline-offset: 2px; }
+.plateau-view-credit > a { display: inline-flex; align-items: center; gap: 4px; }
+
+@media (max-width: 790px), (max-height: 560px) {
+  .plateau-view-stage { min-height: clamp(310px, 50svh, 500px); }
+}
+@media (max-width: 600px) {
+  .plateau-view-hint {max-width:130px;line-height:1.35;}
+  .plateau-view>.survey-layer-options {gap:5px 12px;}
+}

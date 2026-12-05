@@ -34,6 +34,19 @@ setagaya-gsi-aerial.jpg stitches GSI seamlessphoto zoom 18 tiles, columns 232764
 Setagaya House outline matches OpenStreetMap way 1541021202.
 https://www.openstreetmap.org/way/1541021202
 
+Setagaya House 3D envelope and surroundings adapted from Project PLATEAU, MLIT Japan, Setagaya 2025 CityGML mesh 53393572 (CC BY 4.0).
+https://www.geospatial.jp/ckan/dataset/plateau-13112-setagaya-ku-2025
+https://www.mlit.go.jp/plateau/site-policy/
+
+setagaya-plateau.json contains the selected building and adjacent envelopes from that model.
+Roof surfaces and selected sample points derived from the Tokyo Metropolitan Government 23-ward airborne laser survey (2024 release), tile 09LD3519. Tokyo Metropolitan Government, CC BY. Processing by HELIOS includes coordinate conversion, footprint matching, and plane fitting.
+https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024
+https://gic-tokyo.s3.ap-northeast-1.amazonaws.com/2024/dig/lp/09LD3519.zip
+https://gic-tokyo.s3.ap-northeast-1.amazonaws.com/2023/dig/doc/license.pdf
+
+Setagaya hourly global, direct-normal and diffuse-horizontal irradiation from NASA POWER for June 15, 2024, converted from Wh/m² to kWh/m² per hour.
+https://power.larc.nasa.gov/docs/services/api/temporal/hourly/
+
 Geist Sans from Vercel, SIL Open Font License 1.1.
 https://github.com/vercel/geist-font
 All Earth shading, orbital paths, spacecraft geometry, solar structures, and animation are drawn in code.

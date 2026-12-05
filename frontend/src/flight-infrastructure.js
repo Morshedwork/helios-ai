@@ -49,8 +49,9 @@ export function daylightMaterials(group) {
 export function equipmentYard(anchors) {
   const group = new THREE.Group();
   const banks = new Map();
+  let offsetX=0,offsetZ=0;
   const add = (shape, color, x, y, z) => {
-    shape.translate(x, y, z);
+    shape.translate(x+offsetX, y, z+offsetZ);
     if (!banks.has(color)) banks.set(color, []);
     banks.get(color).push(shape);
   };
@@ -88,6 +89,8 @@ export function equipmentYard(anchors) {
     for (const zz of [z - .55, z + .54]) box(x, 1.79, zz, .63, .08, .09, rail);
   }
   // A cutaway compute hall attaches to the central data-center shell. The camera sees real racks and trays.
+  offsetX=anchors.center.point.x-11;
+  offsetZ=anchors.center.point.z+13.1;
   box(11, .15, -8.7, 8.0, .25, 4.25, 0xb6b9b1);
   box(11, .305, -8.7, 7.74, .055, 3.92, 0xd5d8cf);
   box(7.14, 1.70, -8.7, .14, 2.91, 4.0, 0xb4bcb3);
@@ -129,7 +132,7 @@ export function equipmentYard(anchors) {
   const lights = new THREE.InstancedMesh(new THREE.BoxGeometry(.035,.03,.025),new THREE.MeshBasicMaterial({color:0x9ad3ba}),60);
   const matrix = new THREE.Matrix4();
   for(let i=0;i<60;i++) {
-    matrix.makeTranslation(7.97+Math.floor(i/10)*1.14+.24,.55+(i%10)*.213,-8.28);
+    matrix.makeTranslation(7.97+Math.floor(i/10)*1.14+.24+offsetX,.55+(i%10)*.213,-8.28+offsetZ);
     lights.setMatrixAt(i,matrix);
   }
   group.add(lights);

@@ -1,0 +1,190 @@
+.atlas-actions > :is(a, button) {
+  min-height: 44px;
+  padding: 9px 15px;
+  font-size: 14px;
+  pointer-events: auto;
+}
+
+.atlas-overview {
+  margin-block: 26px 0;
+}
+
+.atlas-overview-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 18px;
+  margin-bottom: 12px;
+}
+
+.atlas-overview-heading h2 {
+  font-size: clamp(21px, 2.1vw, 29px);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+  font-weight: 560;
+}
+
+.atlas-overview-heading p,
+.atlas-unit-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.atlas-overview-heading p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.market-metrics.atlas-results {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+#root .atlas-result:first-child {
+  background: var(--warn-bg);
+  border-color: #e1d5b8;
+}
+
+.atlas-result {
+  padding: clamp(13px, 1.5vw, 23px);
+}
+
+.atlas-result dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 570;
+  line-height: 1.3;
+}
+
+.atlas-result dt svg,
+.atlas-actions svg,
+.atlas-next-action svg {
+  flex: none;
+}
+
+.atlas-result dt svg {
+  color: var(--good);
+}
+
+.atlas-result:first-child dt svg {
+  color: var(--warn);
+}
+
+.atlas-result dd {
+  margin: 0;
+}
+
+.atlas-result .metric-amount {
+  font-size: clamp(26px, 3.2vw, 45px);
+  line-height: 1.12;
+}
+
+.atlas-result .metric-amount small {
+  font-family: inherit;
+  font-size: 14px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.atlas-result-detail {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.atlas-unit-note {
+  margin-top: 9px;
+}
+
+.atlas-next {
+  display: grid;
+  gap: 10px;
+}
+
+.atlas-next .atlas-next-action {
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 9px 13px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.atlas-roof-details {
+  margin-top: 5px;
+  border-top: 1px solid var(--line);
+}
+
+.atlas-roof-details summary {
+  display: list-item;
+  padding-block: 13px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.atlas-measurements {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.atlas-measurements > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.atlas-measurements dt {
+  color: var(--muted);
+}
+
+.atlas-measurements dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.atlas-roof-details .source-link {
+  min-height: 44px;
+  margin: 0;
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .market-page .hero-actions.atlas-actions > :is(a, button) {
+    font-size: 13px;
+    padding: 8px 11px;
+  }
+
+  .market-page .hero-content p {
+    font-size: 14px;
+  }
+
+  .atlas-overview {
+    margin-top: 20px;
+  }
+}
+
+@media (max-width: 520px) {
+  .market-metrics.atlas-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .atlas-result:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .atlas-result dt {
+    font-size: 14px;
+  }
+}

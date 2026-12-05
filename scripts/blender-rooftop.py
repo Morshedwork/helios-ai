@@ -198,7 +198,45 @@ def exposure(tree, samples, direction):
     return clear_samples / len(origins)
 
 
+def trace_survey(survey, sun_vectors):
+    vertices, polygons = [], []
+    def append_surfaces(surfaces):
+        for surface in surfaces:
+            ring = [Vector(p) for p in surface["vertices"]]
+            if ring[0] == ring[-1]:
+                ring.pop()
+            if len(ring) < 3:
+                continue
+            first = len(vertices)
+            vertices.extend(ring)
+            polygons.append(tuple(range(first,first+len(ring))))
+    append_surfaces(survey["surfaces"])
+    for building in survey["neighbors"]:
+        append_surfaces(building["surfaces"])
+    tree = BVHTree.FromPolygons(vertices,polygons)
+    normals = {s["id"]:Vector(s["normal"]) for s in survey["surfaces"] if s.get("panel_count",0)}
+    origins = {face:[] for face in normals}
+    for panel in survey["panel_layout"]:
+        a,b,_,d = [Vector(p) for p in panel["corners"]]
+        face = panel["facet_id"]
+        for u in (1/6, .5, 5/6):
+            for v in (1/6, .5, 5/6):
+                origins[face].append(a+(b-a)*u+(d-a)*v+normals[face]*.001)
+    ordered = sorted(origins,key=lambda key:-len(origins[key]))
+    hours = []
+    for vector in sun_vectors:
+        direction = Vector(vector) if vector else None
+        coverage = ({face:exposure(tree,(normals[face],origins[face]),direction) for face in ordered}
+                    if direction is not None else None)
+        hours.append({"primary_sunlit_fraction":coverage[ordered[0]] if coverage and ordered else None,
+                      "opposite_sunlit_fraction":None,"facet_sunlit_fractions":coverage})
+    return {"blender_version":bpy.app.version_string, "samples_per_face":max(map(len,origins.values()),default=1),
+            "obstruction_count":len(survey["neighbors"]),"hours":hours}
+
+
 def analyze(parameters):
+    if "survey_geometry" in parameters:
+        return trace_survey(parameters["survey_geometry"],parameters["sun_vectors"])
     tilt, azimuth = parameters["tilt_deg"], parameters["azimuth_deg"]
     include_obstructions = parameters["nearby_obstructions"]
     if "outline_xy_m" in parameters:

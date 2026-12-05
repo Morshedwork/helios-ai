@@ -1,36 +1,87 @@
 .mission-factory .op-heading h1 {font-size: clamp(2.4rem, 5vw, 4.7rem); letter-spacing: -.065em}
 .mission-layout {display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr); gap: 18px; align-items: start}
 .mission-board {
-  overflow: hidden; min-width: 0; border: 1px solid #39463e; border-radius: 12px;
+  position: relative; overflow: hidden; min-width: 0; border: 1px solid #39463e; border-radius: 12px;
   background: linear-gradient(145deg, #192522, #121b1d 54%, #161b1b);
   color: #eff4eb;
 }
 .mission-stages {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid #39463e}
 .mission-stages button {
+  position: relative;
   display: flex; justify-content: center; align-items: center; gap: 9px;
-  min-height: 54px; padding: 8px; color: #b0bdb7; font-size: 13px;
+  min-height: 64px; padding: 8px; color: var(--muted); font-size: 13px;
+  transition: background-color 220ms ease, color 220ms ease;
 }
-.mission-stages button[aria-pressed="true"] {background: #323126; color: #ffd07a; box-shadow: inset 0 -2px #ffc05b}
-.mission-stages .passed svg {color: #9cdbbb}
+.mission-stages button:not(:last-child) {border-right: 1px solid var(--line)}
+#root .mission-stages button[aria-pressed="true"] {background: var(--surface); color: var(--ink); box-shadow: none}
+.mission-stages button::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 2px; background: currentColor;
+  transform: scaleX(0); transform-origin: left; transition: transform 340ms cubic-bezier(.2,.8,.2,1);
+}
+.mission-stages button[aria-pressed="true"]::after {transform: scaleX(1)}
+.mission-stage-icon {
+  position: relative; display: grid; place-items: center; width: 29px; height: 29px; flex: 0 0 auto;
+  border-radius: 50%; background: var(--surface-hover); color: var(--muted);
+  transition: background-color 220ms ease, color 220ms ease;
+}
+.mission-stages button[data-status="complete"] .mission-stage-icon {background: var(--good-bg); color: var(--good)}
+.mission-stages button[data-status="active"] .mission-stage-icon {background: var(--warn-bg); color: var(--warn)}
+.mission-stages button[data-status="stopped"] .mission-stage-icon {background: var(--error-bg); color: var(--error)}
+.mission-stages button[data-status="active"] .mission-stage-icon::after,
+.mission-stage-symbol[data-active="true"]::after {
+  content: ""; position: absolute; inset: 0; border: 1px solid currentColor; border-radius: inherit;
+  animation: mission-pulse 1.8s cubic-bezier(.2,.65,.35,1) infinite;
+}
 .mission-site-strip,.mission-source {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 16px}
 .mission-site-strip div,.mission-source span {display: inline-flex; align-items: center; gap: 8px}
 .mission-site-strip strong {font-size: 14px}
 .mission-site-strip svg {color: #e8bf73}
-.mission-board .mission-site-strip .op-link {color: #ffd07a}
+.mission-board .mission-site-strip .op-link {
+  padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink);
+}
+.mission-board .mission-site-strip .op-link[aria-pressed="true"] {background: var(--surface)}
+.mission-activity {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 59px;
+  padding: 9px 16px; color: var(--muted); background: var(--surface); border-block: 1px solid var(--line);
+  transition: background-color 240ms ease, color 240ms ease;
+}
+.mission-activity[data-status="active"] {color: var(--warn); background: var(--warn-bg)}
+.mission-activity[data-status="complete"] {color: var(--good); background: var(--good-bg)}
+.mission-activity[data-status="stopped"] {color: var(--error); background: var(--error-bg)}
+.mission-signal {position: relative; width: 7px; height: 7px; border-radius: 50%; background: currentColor}
+.mission-activity[data-status="active"] .mission-signal::after {
+  content: ""; position: absolute; inset: -3px; border: 1px solid currentColor; border-radius: 50%;
+  animation: mission-pulse 1.8s cubic-bezier(.2,.65,.35,1) infinite;
+}
+.mission-activity-content strong {display: block; color: inherit; font-size: 12px}
+.mission-handoff {margin: 3px 0 0; color: var(--text); font-size: 11px; line-height: 1.4; animation: mission-enter 340ms both}
+.mission-handoff span {font-weight: 650}
+.mission-event-count {align-self: center; color: var(--muted); font: 10px var(--mono); white-space: nowrap}
 .mission-source {color: #b5c3ba; font-size: 11px; border-top: 1px solid #35433d}
 .mission-source svg {color: #9cdbbb}
-.mission-stage {min-height: 365px}
+.mission-stage {min-height: 365px; animation: mission-enter 420ms cubic-bezier(.18,.8,.27,1) both}
+/* Keep Leaflet's viewport dimensions while exploring another stage. */
+.mission-stage[hidden] {display: block; position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; animation: none}
 .mission-stage .map-card {border-width: 1px 0; border-radius: 0; min-width: 0}
 .mission-stage .map-frame {height: clamp(265px, 32vw, 465px)}
 .mission-controls .op-inset {display: grid; gap: 12px}
 .mission-controls .op-action-row,.mission-controls .op-input {margin: 0}
 .mission-context {color: #a9b6ae; font-size: 12px}
 .mission-await,.mission-release {display: grid; justify-items: center; align-content: center; min-height: 365px; gap: 16px; padding: 32px; text-align: center}
-.mission-await > svg,.mission-release > svg {color: #94d0b0}
+.mission-stage-symbol {
+  position: relative; display: grid; place-items: center; width: 76px; height: 76px; margin: 0 auto 2px;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--good);
+}
+.mission-stage-symbol[data-active="true"] {color: var(--warn); background: var(--warn-bg)}
+.mission-release[data-outcome="released"] .mission-stage-symbol {background: var(--good-bg); animation: mission-release 460ms cubic-bezier(.18,.8,.27,1) both}
+.mission-release[data-outcome="stopped"] .mission-stage-symbol {color: var(--error); background: var(--error-bg)}
 .mission-await p,.mission-release p,.mission-release li {color: #b6c2bb; line-height: 1.55; max-width: 50ch}
 .mission-compute {padding: 16px; display: grid; gap: 16px; justify-items: start}
-.mission-cases {width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px}
+.mission-cases {width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px}
 .mission-cases article {padding: 17px; min-width: 0; border: 1px solid #3b4b43; border-radius: 8px; background: #182622}
+.mission-cases article {animation: mission-enter 360ms cubic-bezier(.18,.8,.27,1) both}
+.mission-cases article:nth-child(2) {animation-delay: 70ms}
+.mission-cases article:nth-child(3) {animation-delay: 140ms}
 .mission-cases article + article {background: #26251e; border-color: #514732}
 .mission-cases h3 {font-size: 14px}
 .mission-case-metric {font-size: clamp(1.3rem, 2.8vw, 2.2rem); margin: 10px 0 5px; font-weight: 650}
@@ -40,6 +91,11 @@
 .mission-cases dl > div {display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid #ffffff16; font-size: 12px}
 .mission-cases dd {margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap}
 .mission-cases article p {font-size: 11px; color: #b8c2ba; text-transform: capitalize}
+.mission-case-status {
+  display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; padding: 4px 8px;
+  border-radius: 999px; color: var(--warn); background: var(--warn-bg); font-size: 11px;
+}
+.mission-case-status[data-passed="true"] {color: var(--good); background: var(--good-bg)}
 .mission-decision {color: #c5d0c8; font-size: 13px; line-height: 1.5}
 .mission-controls .mission-context {color: #4d5d55}
 .mission-site-facts {display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0}
@@ -47,12 +103,34 @@
 .mission-site-facts dt {font-size: 11px}
 .mission-site-facts dd {font-size: 1.2rem; font-weight: 650; margin: 2px 0 0}
 
+@keyframes mission-pulse {
+  from {opacity: .6; transform: scale(1)}
+  to {opacity: 0; transform: scale(1.5)}
+}
+@keyframes mission-enter {
+  from {opacity: 0; transform: translateY(8px)}
+  to {opacity: 1; transform: translateY(0)}
+}
+@keyframes mission-release {
+  from {opacity: .45; transform: scale(.86)}
+  to {opacity: 1; transform: scale(1)}
+}
+
 @media (max-width: 880px) {
   .mission-layout {grid-template-columns: minmax(0, 1fr)}
 }
 @media (max-width: 480px) {
   .mission-stages button {flex-direction: column; gap: 4px; font-size: 11px}
+  .mission-activity {padding: 8px 10px; gap: 8px}
   .mission-stage .map-frame {height: 280px}
   .mission-cases {grid-template-columns: minmax(0, 1fr)}
   .mission-site-strip,.mission-source {padding: 10px}
+}
+@media (prefers-reduced-motion: reduce) {
+  .mission-stages button, .mission-stages button::after, .mission-stage-icon, .mission-activity {transition: none}
+  .mission-stages button[data-status="active"] .mission-stage-icon::after,
+  .mission-stage-symbol[data-active="true"]::after,
+  .mission-activity[data-status="active"] .mission-signal::after,
+  .mission-handoff, .mission-stage, .mission-cases article,
+  .mission-release[data-outcome="released"] .mission-stage-symbol {animation: none}
 }

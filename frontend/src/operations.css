@@ -12,3 +12,24 @@
 .op-physics-review .op-table-wrap{margin:8px 0}
 .op-physics-review tbody th{text-align:left}
 .op-trace{margin:9px 0;border:1px solid #35483e;border-radius:5px;overflow:hidden}.op-trace .op-twin{height:190px}.op-trace .op-toggle{margin:7px}
+
+.mission-factory .op-event[data-live="true"] .op-event-toggle,
+.mission-factory .op-roster>div[data-latest="true"] {
+  background: var(--surface); animation: op-agent-handoff 420ms ease-out both;
+}
+.mission-factory .op-roster>div[data-latest="true"] {border-radius: 5px}
+.mission-factory .op-roster>div>div {min-width: 0}
+.mission-factory .op-role-state {
+  flex: 0 0 auto; padding: 3px 6px; border-radius: 4px; color: var(--muted); background: var(--surface);
+  font-size: 10px; line-height: 1.2;
+}
+.mission-factory .op-role-state[data-status="completed"] {color: var(--good); background: var(--good-bg)}
+.mission-factory .op-role-state[data-status="failed"] {color: var(--error); background: var(--error-bg)}
+@keyframes op-agent-handoff {
+  from {background: var(--warn-bg)}
+  to {background: var(--surface)}
+}
+@media (prefers-reduced-motion: reduce) {
+  .mission-factory .op-event[data-live="true"] .op-event-toggle,
+  .mission-factory .op-roster>div[data-latest="true"] {animation: none}
+}

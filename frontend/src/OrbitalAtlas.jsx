@@ -23,10 +23,13 @@ function loadLand(){
     }return points;
   });return atlasPromise;
 }
-export default function OrbitalAtlas({city=defaultCity,coordinates,paused=false,approach=0,focus=false}){
-  const ref=useRef(null),current=useRef({});current.current={city,coordinates,paused,approach,focus};
+export default function OrbitalAtlas({city=defaultCity,coordinates,paused=false,approach=0,focus=false,active=true}){
+  const ref=useRef(null),current=useRef({});current.current={city,coordinates,paused,approach,focus,active};
   useEffect(()=>{
-    const el=ref.current,ctx=el.getContext('2d');let w=0,h=0,dpr=1,t=0,last=0,raf=0,land=[],visible=true,disposed=false,drag=false,px=0,offset=0,zoom=1,inspect=0;
+    const el=ref.current,ctx=el.getContext('2d');
+    let w=0,h=0,dpr=1,t=0,last=performance.now(),raf=0,land=[],visible=true,disposed=false,drag=false,px=0,offset=0;
+    let zoom=1+current.current.approach*5,inspect=current.current.focus?1:0,textureOpacity=0;
+    let [centerLat,centerLon]=siteCoordinates(current.current.city,current.current.coordinates).map(value=>value*radians);
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
     let surface=null;
     createGlobeSurface(el.clientWidth<600?320:440).then(draw=>{if(!disposed){surface=draw;el.dataset.surface='nasa-blue-marble';}}).catch(()=>{});
@@ -35,18 +38,26 @@ export default function OrbitalAtlas({city=defaultCity,coordinates,paused=false,
     const observer=new ResizeObserver(resize);observer.observe(el);resize();
     const visibility=new IntersectionObserver(v=>{visible=v[0].isIntersecting});visibility.observe(el);
     function frame(now){
-      raf=requestAnimationFrame(frame);if(!visible||document.hidden||now-last<32||!w||!h)return;
-      if(document.querySelector('dialog[open]')&&!el.closest('dialog[open]'))return;
-      const dt=Math.min(.09,(now-last)/1000);if(!current.current.paused&&!motion.matches)t+=dt;last=now;
-      zoom+=((1+current.current.approach*5)-zoom)*(motion.matches?1:1-Math.exp(-dt*2.2));
-      inspect+=((current.current.focus?1:0)-inspect)*(motion.matches?1:1-Math.exp(-dt*3));
+      raf=requestAnimationFrame(frame);
+      if(!current.current.active||!visible||document.hidden||!w||!h||(document.querySelector('dialog[open]')&&!el.closest('dialog[open]'))){last=now;return;}
+      if(now-last<24)return;
+      const dt=Math.min(.12,(now-last)/1000),still=motion.matches;
+      if(!current.current.paused&&!still)t+=dt;
+      last=now;
+      const drift=still?1:1-Math.exp(-dt*3.5);
+      zoom=Math.exp(mix(Math.log(zoom),Math.log(1+current.current.approach*5),drift));
+      inspect=mix(inspect,current.current.focus?1:0,drift);
+      if(surface)textureOpacity=still?1:Math.min(1,textureOpacity+dt*2.4);
       const r=Math.min(h*.428,w*.305)*zoom*(1-inspect*.48);let cx=w*(.52+inspect*.21),cy=h*(.525+inspect*.19);
       ctx.clearRect(0,0,w,h);
       for(let i=0;i<120;i++){const x=((i*971.23)%1000)/1000*w,y=((i*i*37.3+69.5)%1000)/1000*h;
         ctx.fillStyle='rgba(85,102,86,'+(.045+.14*(.5+.5*Math.sin(i+t*.3)))+')';ctx.fillRect(x,y,i%14===0?1.8:1,i%14===0?1.8:1);}
       const site=siteCoordinates(current.current.city,current.current.coordinates);
+      const targetLon=site[1]*radians;
+      centerLat=mix(centerLat,site[0]*radians,drift);
+      centerLon+=Math.atan2(Math.sin(targetLon-centerLon),Math.cos(targetLon-centerLon))*drift;
       const centerWeight=Math.min(1,(zoom-1)/1.2);
-      const rot=site[1]*radians+(Math.sin(t*.065)*.055+offset)*(1-centerWeight),cl=Math.cos(rot),sl=Math.sin(rot),tilt=site[0]*radians,ct=Math.cos(tilt),st=Math.sin(tilt),roll=-.14,cr=Math.cos(roll),sr=Math.sin(roll);
+      const rot=centerLon+(Math.sin(t*.065)*.055+offset)*(1-centerWeight),cl=Math.cos(rot),sl=Math.sin(rot),tilt=centerLat,ct=Math.cos(tilt),st=Math.sin(tilt),roll=-.14,cr=Math.cos(roll),sr=Math.sin(roll);
       const rotate=([x,y,z])=>{const u=x*cl-z*sl,d=x*sl+z*cl,v=y*ct-d*st;return [u*cr-v*sr,u*sr+v*cr,y*st+d*ct];};
       const v=rotate(vector(site[0]*radians,site[1]*radians));
       cx-=v[0]*r*centerWeight;cy+=v[1]*r*centerWeight;
@@ -54,27 +65,33 @@ export default function OrbitalAtlas({city=defaultCity,coordinates,paused=false,
       const orbit=(a,k)=>{const u=Math.cos(a)*(k?1.19:1.39),v=Math.sin(a)*(k?.34:.32),theta=k?-.81:.28;return [u*Math.cos(theta)-v*Math.sin(theta),u*Math.sin(theta)+v*Math.cos(theta),Math.sin(a)];};
       const discGlow=ctx.createRadialGradient(cx+r*.37,cy-r*.30,r*.53,cx,cy,r*1.38);
       discGlow.addColorStop(0,'rgba(244,159,64,0)');discGlow.addColorStop(.65,'rgba(129,143,126,.085)');discGlow.addColorStop(1,'rgba(153,113,46,0)');ctx.fillStyle=discGlow;ctx.fillRect(0,0,w,h);
-      const orbitLine=(k,near)=>{ctx.beginPath();let pen=false;for(let i=0;i<=220;i++){const u=orbit(i/220*tau,k);if((u[2]>=0)===near){const [x,y]=projected(u);if(pen)ctx.lineTo(x,y);else ctx.moveTo(x,y);pen=true;}else pen=false;}ctx.strokeStyle=k?(near?'rgba(100,128,110,.6)':'rgba(122,140,123,.33)'):(near?'rgba(78,95,80,.82)':'rgba(120,133,115,.55)');ctx.lineWidth=k?.7:1;ctx.stroke();};
+      const orbitOpacity=Math.max(0,1-(zoom-1)/2.6);
+      const orbitLine=(k,near)=>{if(orbitOpacity===0)return;ctx.beginPath();let pen=false;for(let i=0;i<=220;i++){const u=orbit(i/220*tau,k);if((u[2]>=0)===near){const [x,y]=projected(u);if(pen)ctx.lineTo(x,y);else ctx.moveTo(x,y);pen=true;}else pen=false;}ctx.strokeStyle=k?(near?'rgba(100,128,110,.6)':'rgba(122,140,123,.33)'):(near?'rgba(78,95,80,.82)':'rgba(120,133,115,.55)');ctx.lineWidth=k?.7:1;ctx.globalAlpha=orbitOpacity;ctx.stroke();ctx.globalAlpha=1;};
       orbitLine(0,false);orbitLine(1,false);
       const ocean=ctx.createRadialGradient(cx+r*.53,cy-r*.59,0,cx+r*.18,cy-r*.15,r*1.32);
       ocean.addColorStop(0,'#fafaf4');ocean.addColorStop(.34,'#eef0e9');ocean.addColorStop(.64,'#dce1d6');ocean.addColorStop(.92,'#c4cdc0');ocean.addColorStop(1,'#b2bfaf');
       ctx.beginPath();ctx.arc(cx,cy,r,0,tau);ctx.fillStyle=ocean;ctx.fill();ctx.strokeStyle='#a4aea1';ctx.lineWidth=1;ctx.stroke();
-      if(surface)ctx.drawImage(surface(rot,tilt,roll),cx-r,cy-r,r*2,r*2);
+      if(surface){ctx.globalAlpha=textureOpacity;ctx.drawImage(surface(rot,tilt,roll),cx-r,cy-r,r*2,r*2);ctx.globalAlpha=1;}
       function grid(path){ctx.beginPath();let pen=false;for(const point of path){const p=rotate(point);if(p[2]>=0){const xy=projected(p);pen?ctx.lineTo(...xy):ctx.moveTo(...xy);pen=true;}else pen=false;}ctx.stroke();}
       ctx.strokeStyle=surface?'rgba(234,244,238,.19)':'rgba(54,73,57,.20)';ctx.lineWidth=.57;
       for(let lat=-75;lat<90;lat+=15){let path=[];for(let i=-180;i<=180;i+=4)path.push(vector(lat*radians,i*radians));grid(path);}
       for(let lon=-180;lon<180;lon+=15){let path=[];for(let i=-90;i<=90;i+=4)path.push(vector(i*radians,lon*radians));grid(path);}
-      const shades=Array.from({length:27},()=>[]);
-      for(const pt of surface?[]:land){const p=rotate(pt.v);if(p[2]<.007)continue;
-        const light=Math.max(0,Math.min(1,.38+.43*p[0]+.51*p[1]+.39*p[2]))*pt.grain;
-        shades[Math.min(26,Math.round(light*26))].push([cx+r*p[0],cy-r*p[1],(r*.0058+.12)*(.45+.55*Math.sqrt(p[2]))]);
+      if(textureOpacity<1){
+        const shades=Array.from({length:27},()=>[]);
+        for(const pt of land){const p=rotate(pt.v);if(p[2]<.007)continue;
+          const light=Math.max(0,Math.min(1,.38+.43*p[0]+.51*p[1]+.39*p[2]))*pt.grain;
+          shades[Math.min(26,Math.round(light*26))].push([cx+r*p[0],cy-r*p[1],(r*.0058+.12)*(.45+.55*Math.sqrt(p[2]))]);
+        }
+        ctx.globalAlpha=1-textureOpacity;
+        shades.forEach((pts,i)=>{const a=i/26;ctx.fillStyle='rgb('+[mix(36,99,a),mix(43,111,a),mix(37,96,a)].map(Math.round).join(',')+')';ctx.beginPath();for(const [x,y,rr] of pts){ctx.moveTo(x+rr,y);ctx.arc(x,y,rr,0,tau);}ctx.fill();});
+        ctx.globalAlpha=1;
       }
-      shades.forEach((pts,i)=>{const a=i/26;ctx.fillStyle='rgb('+[mix(36,99,a),mix(43,111,a),mix(37,96,a)].map(Math.round).join(',')+')';ctx.beginPath();for(const [x,y,rr] of pts){ctx.moveTo(x+rr,y);ctx.arc(x,y,rr,0,tau);}ctx.fill();});
       const rim=ctx.createLinearGradient(cx-r,cy+r,cx+r,cy-r);rim.addColorStop(0,'rgba(77,97,78,.43)');rim.addColorStop(.50,'rgba(82,102,82,.20)');rim.addColorStop(.86,'#cbd4c4');rim.addColorStop(1,'#eef1e7');
       ctx.beginPath();ctx.arc(cx,cy,r+.15,0,tau);ctx.strokeStyle=rim;ctx.lineWidth=1.9;ctx.stroke();
       orbitLine(1,true);orbitLine(0,true);
       const phase=.58+t*.070,sat=orbit(phase,0);
-      if(inspect>.01||sat[2]>=0||sat[0]*sat[0]+sat[1]*sat[1]>1){
+      if(orbitOpacity>0&&(inspect>.01||sat[2]>=0||sat[0]*sat[0]+sat[1]*sat[1]>1)){
+        ctx.globalAlpha=orbitOpacity;
         const pos=projected(sat),craftX=mix(pos[0],w*.47,inspect),craftY=mix(pos[1],h*.51,inspect);
         if(sat[2]>.12&&inspect<.9){
           const ground=[sat[0]/1.39,sat[1]/1.39],a=projected(ground);
@@ -84,6 +101,7 @@ export default function OrbitalAtlas({city=defaultCity,coordinates,paused=false,
         }
         const size=mix(Math.max(.57,Math.min(h,w*.7)/233),Math.min(w/136,h/64),inspect);
         drawSpacecraft(ctx,{x:craftX,y:craftY,scale:size,yaw:.45+Math.sin(phase)*.32+offset*inspect,pitch:-.45+.11*Math.cos(phase),roll:.40+.13*Math.sin(t*.13),tracking:.33+.44*Math.sin(phase+.6)});
+        ctx.globalAlpha=1;
       }
       if(inspect>.8){
         ctx.fillStyle='rgba(58,69,57,'+inspect+')';ctx.font='9px monospace';ctx.fillText('SIMULATED ORBITAL OBSERVER',w*.12,h*.84);

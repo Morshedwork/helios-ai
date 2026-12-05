@@ -1,0 +1,11 @@
+.survey-layer-options { display:flex;flex-wrap:wrap;align-items:center;gap:7px 16px;border:0;padding:6px 0;margin:0; }
+.survey-layer-options legend { font-size:11px;color:var(--muted); }
+.survey-layer-options label { display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink);cursor:pointer; }
+.survey-layer-options input { width:14px;height:14px;accent-color:var(--ink); }
+.survey-measurements { color:var(--muted);font-size:12px;line-height:1.5; }
+.survey-measurements p { margin:5px 0; }
+.survey-measurements strong { color:var(--ink);font-weight:550; }
+.survey-dataset-links { display:flex;flex-wrap:wrap;gap:4px 13px; }
+.survey-dataset-links a { color:var(--text);text-decoration:underline;text-underline-offset:2px; }
+.plateau-view>.survey-layer-options { padding:7px 13px;background:var(--sheet); }
+.plateau-view>.survey-layer-options legend { float:left;margin:0 10px 0 0; }
