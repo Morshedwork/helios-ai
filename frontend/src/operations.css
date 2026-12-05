@@ -12,3 +12,36 @@
 .op-physics-review .op-table-wrap{margin:8px 0}
 .op-physics-review tbody th{text-align:left}
 .op-trace{margin:9px 0;border:1px solid #35483e;border-radius:5px;overflow:hidden}.op-trace .op-twin{height:190px}.op-trace .op-toggle{margin:7px}
+
+.mission-factory .op-event[data-live="true"] .op-event-toggle,
+.mission-factory .op-roster>div[data-latest="true"] {
+  background: var(--surface); animation: op-agent-handoff 420ms ease-out both;
+}
+.mission-factory .op-roster>div[data-latest="true"] {border-radius: 5px}
+.mission-factory .op-roster>div>div {min-width: 0}
+.mission-factory .op-role-state {
+  flex: 0 0 auto; padding: 3px 6px; border-radius: 4px; color: var(--muted); background: var(--surface);
+  font-size: 10px; line-height: 1.2;
+}
+.mission-factory .op-role-state[data-status="completed"] {color: var(--good); background: var(--good-bg)}
+.mission-factory .op-role-state[data-status="failed"] {color: var(--error); background: var(--error-bg)}
+@keyframes op-agent-handoff {
+  from {background: var(--warn-bg)}
+  to {background: var(--surface)}
+}
+@media (prefers-reduced-motion: reduce) {
+  .mission-factory .op-event[data-live="true"] .op-event-toggle,
+  .mission-factory .op-roster>div[data-latest="true"] {animation: none}
+}
+.factory-report-ready {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 17px;margin:0 0 14px;background:#eef3e9;border:1px solid #bccbbc;border-radius:8px;color:#2f4936;}
+.factory-report-ready>div {display:flex;align-items:center;gap:11px;}
+.factory-report-ready strong,.factory-report-ready small {display:block;}
+.factory-report-ready small {margin-top:2px;font-size:12px;color:#49564a;}
+.factory-report-ready .gold-action {white-space:nowrap;}
+.report-back,.block-latest-report {display:inline-flex;align-items:center;gap:5px;color:#375945;font-size:12px;}
+.block-latest-report {margin-top:12px;text-decoration:underline;text-underline-offset:3px;}
+.report-history {list-style:none;max-width:780px;padding:0;}
+.report-history li a {display:flex;align-items:center;gap:12px;padding:15px 1px;border-bottom:1px solid var(--line);}
+.report-history li span {flex:1;display:grid;gap:3px;}
+.report-history li small {font-size:12px;color:var(--muted);}
+@media(max-width:480px){.factory-report-ready{align-items:flex-start;flex-direction:column;}}

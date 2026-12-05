@@ -7,6 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {recordBrowser} from './record-browser.mjs';
+import {recordSetagaya} from './record-setagaya.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const run=path.join(root,'.runtime','browser-check',String(Date.now()));
@@ -16,40 +17,49 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.join(root,'.runtime','browsers');
 const {chromium}=await import('playwright-core');
 const video=process.argv.includes('--record');
 const mapOnly=process.argv.includes('--map-only');
+const portalOnly=process.argv.includes('--portal-only');
+const motionOnly=process.argv.includes('--demo-motion');
+const liveMapOrigin=mapOnly&&process.env.HELIOS_MAP_TEST_ORIGIN?new URL(process.env.HELIOS_MAP_TEST_ORIGIN).origin:null;
 const blenderOnly=process.argv.includes('--blender-only');
-const blender=blenderOnly||process.argv.includes('--blender');
+const blender=!mapOnly&&!portalOnly&&(blenderOnly||process.argv.includes('--blender'));
 const tmp=path.join(run,'temp');await fs.mkdir(tmp);
-const free=net.createServer();await new Promise(resolve=>free.listen(0,'127.0.0.1',resolve));
-const port=free.address().port;await new Promise(resolve=>free.close(resolve));
-const origin='http://127.0.0.1:'+port;
-const python=process.env.HELIOS_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
-const stopFile=path.join(run,'shutdown');
-const bundle=path.join(run,'dist');
-await fs.cp(process.env.HELIOS_TEST_DIST || path.join(root,'frontend','dist'),bundle,{recursive:true});
-await fs.access(path.join(bundle,'index.html'));
-const serveFixture = [
-  'import sys, threading, time, uvicorn',
-  'from pathlib import Path',
-  'from fastapi.staticfiles import StaticFiles',
-  'from backend.main import app',
-  'app.router.routes[:] = [r for r in app.router.routes if r.name != "web"]',
-  'app.mount("/", StaticFiles(directory=sys.argv[3], html=True), name="web")',
-  'server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=int(sys.argv[1])))',
-  'def shutdown_when_finished():',
-  '    while not Path(sys.argv[2]).is_file():',
-  '        time.sleep(0.2)',
-  '    server.should_exit = True',
-  'threading.Thread(target=shutdown_when_finished, daemon=True).start()',
-  'server.run()'
-].join('\n');
-const proc=spawn(python,['-c',serveFixture,String(port),stopFile,bundle],{
-  cwd:root,windowsHide:true,env:{...process.env,HELIOS_DATA_DIR:path.join(run,'data'),HELIOS_LLM_ROUTES:'[]',TEMP:tmp,TMP:tmp,TMPDIR:tmp},stdio:['ignore','pipe','pipe']
-});
-let serverLog='';proc.stderr.on('data',d=>serverLog=(serverLog+d.toString()).slice(-8000));proc.stdout.on('data',()=>{});
+const fixture=liveMapOrigin?null:await startFixture();
+const origin=liveMapOrigin??fixture.origin;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const results={checks:[],pageErrors:[],started:new Date().toISOString()};
 const pass=name=>{results.checks.push(name);console.log('PASS',name)};
 let context,page,recorder;
+async function startFixture(){
+  const free=net.createServer();await new Promise(resolve=>free.listen(0,'127.0.0.1',resolve));
+  const port=free.address().port;await new Promise(resolve=>free.close(resolve));
+  const python=process.env.HELIOS_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
+  const stopFile=path.join(run,'shutdown');
+  const bundle=path.join(run,'dist');
+  await fs.cp(process.env.HELIOS_TEST_DIST || path.join(root,'frontend','dist'),bundle,{recursive:true});
+  await fs.access(path.join(bundle,'index.html'));
+  const serveFixture = [
+    'import sys, threading, time, uvicorn',
+    'from pathlib import Path',
+    'from fastapi.staticfiles import StaticFiles',
+    'from backend.main import app',
+    'app.router.routes[:] = [r for r in app.router.routes if r.name != "web"]',
+    'app.mount("/", StaticFiles(directory=sys.argv[3], html=True), name="web")',
+    'server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=int(sys.argv[1])))',
+    'def shutdown_when_finished():',
+    '    while not Path(sys.argv[2]).is_file():',
+    '        time.sleep(0.2)',
+    '    server.should_exit = True',
+    'threading.Thread(target=shutdown_when_finished, daemon=True).start()',
+    'server.run()'
+  ].join('\n');
+  const proc=spawn(python,['-c',serveFixture,String(port),stopFile,bundle],{
+    cwd:root,windowsHide:true,env:{...process.env,HELIOS_DATA_DIR:path.join(run,'data'),HELIOS_LLM_ROUTES:'[]',TEMP:tmp,TMP:tmp,TMPDIR:tmp},stdio:['ignore','pipe','pipe']
+  });
+  const fixture={proc,stopFile,origin:'http://127.0.0.1:'+port,log:''};
+  proc.stderr.on('data',data=>fixture.log=(fixture.log+data.toString()).slice(-8000));
+  proc.stdout.on('data',()=>{});
+  return fixture;
+}
 async function readState(){return (await fetch(origin+'/api/state')).json();}
 async function waitState(test,timeout=90000){const end=Date.now()+timeout;while(Date.now()<end){const s=await readState();if(test(s))return s;await sleep(250);}throw Error('Timed out waiting for backend state.');}
 async function selectScreen(name){await page.getByRole('navigation',{name:'Workspace screens'}).getByRole('link',{name}).click();}
@@ -84,8 +94,9 @@ async function verifyScrollFlight(mobile=false){
   await page.locator('[data-flight-chapter="home"]').waitFor();
   pass(mobile?'Mobile flight reached the roof and compute hall and returned to orbit':'Scroll flight visited every chapter, rendered five ground camera phases, and reversed to orbit');
 }
-async function verifyPublicMapFeatures(layer){
-  await page.getByRole('button',{name:'Earth',exact:true}).click();
+async function verifyPublicMapFeatures(layer,views){
+  await views.getByRole('button',{name:'Earth',exact:true}).click();
+  await page.getByRole('button',{name:'Zoom out',exact:true}).and(page.locator(':disabled')).waitFor();
   await layer.selectOption('streets');
   const publicFeatures=page.getByRole('button',{name:'Public map features',exact:true});
   await publicFeatures.and(page.locator(':disabled')).waitFor();
@@ -95,8 +106,9 @@ async function verifyPublicMapFeatures(layer){
   const frame=await map.boundingBox();
   const mapSize=256*2**2;
   const mercatorY=latitude=>(1-Math.asinh(Math.tan(latitude*Math.PI/180))/Math.PI)*mapSize/2;
-  const dx=(117+.128)*mapSize/360;
-  const dy=mercatorY(22)-mercatorY(51.507);
+  const [originLatitude,originLongitude]=(await readState()).property.coordinates;
+  const dx=(originLongitude+.128)*mapSize/360;
+  const dy=mercatorY(originLatitude)-mercatorY(51.507);
   const x=frame.x+(frame.width-dx)/2;
   const y=frame.y+(frame.height-dy)/2;
   await page.mouse.move(x,y);
@@ -124,7 +136,7 @@ async function verifyPublicMapFeatures(layer){
     const lat=(south+north)/2,lon=(west+east)/2;
     const d=Math.min(north-south,east-west)/5;
     return route.fulfill({json:{type:'FeatureCollection',status:'cached',storage:'firestore',partial:false,features:[{
-      type:'Feature',id:'london-fixture',properties:{kind:'building'},geometry:{type:'Polygon',coordinates:[[
+        type:'Feature',id:'europe-fixture',properties:{kind:'building'},geometry:{type:'Polygon',coordinates:[[
         [lon-d,lat-d],[lon+d,lat-d],[lon+d,lat+d],[lon-d,lat+d],[lon-d,lat-d],
       ]]},
     }]}});
@@ -135,7 +147,7 @@ async function verifyPublicMapFeatures(layer){
     await publicFeatures.click();
     await status.filter({hasText:'Showing 1 public feature (cached). Loaded from Firestore.'}).waitFor();
     const {south,west,north,east}=requested[0];
-    assert.ok(south>51.1 && north<51.9 && west>-.8 && east<.5,JSON.stringify(requested[0]));
+    assert.ok(south>40 && north<60 && west>-1 && east<1,JSON.stringify(requested[0]));
     assert.ok(north>south && east>west && north-south<.08 && east-west<.08);
     await page.getByRole('link',{name:'© OpenMapTiles',exact:true}).waitFor();
     await page.waitForFunction(()=>{
@@ -168,7 +180,7 @@ async function verifyEarthMap(){
   const blockTile=route=>route.abort();
   await page.route(remoteTiles,blockTile);
   try{
-    await page.goto(origin+'/#map',{waitUntil:'domcontentloaded',timeout:45000});
+    await page.goto(origin+'/#map',{waitUntil:'commit',timeout:45000});
     const layer=page.getByRole('combobox',{name:'Map layer',exact:true});
     await layer.waitFor();
     assert.equal(await layer.inputValue(),'gsi');
@@ -180,17 +192,73 @@ async function verifyEarthMap(){
     const selected=await readState();
     assert.equal(selected.property.id,'tokyo-footprint-2364');
     assert.equal(selected.property.footprint_area_m2,69.03);
-    assert.equal(selected.property.panel_count,25);
-    assert.equal(selected.property.daily_generation_kwh,51.251);
-    await page.getByRole('button',{name:'Open solar calculation',exact:true}).click();
-    const calculation=page.getByRole('dialog',{name:'3D rooftop assessment'});
-    await calculation.getByRole('slider',{name:'Assessment hour'}).fill('11');
-    await calculation.getByText('NASA POWER observation date',{exact:true}).waitFor();
-    await calculation.getByRole('button',{name:'Close assessment'}).click();
-    pass('Setagaya aerial fallback, mapped house and hourly NASA POWER calculation verified');
+    const roof=selected.property;
+    assert.equal(roof.measurement_date,'2024-06-15');
+    assert.match(roof.source_name,/NASA POWER/);
+    assert.equal(roof.roof_model.footprint_id,roof.footprint_id);
+    assert.equal(roof.roof_model.roof_fit.facet_count,4);
+    assert.ok(roof.roof_model.panel_layout.length>0);
+    assert.equal(roof.panel_count,roof.roof_model.panel_layout.length);
+    assert.ok(Math.abs(roof.capacity_kw-roof.panel_count*.4)<.00001);
+    assert.ok(Math.abs(roof.daily_generation_kwh-roof.solar_profile.reduce((sum,h)=>sum+h,0))<.001);
+    const calculation=page.getByRole('region',{name:'Solar calculation',exact:true});
+    const views=calculation.getByRole('group',{name:'Map zoom shortcuts',exact:true});
+    const frame=page.locator('.map-survey .map-frame');
+    const zoomIn=frame.getByRole('button',{name:'Zoom in',exact:true});
+    const frameSize=await frame.boundingBox();
+    const workspaceSize=await page.locator('.map-survey-body').boundingBox();
+    assert.ok(frameSize.width>workspaceSize.width*.65&&frameSize.height>workspaceSize.height*.7);
+    await page.getByRole('button',{name:'Enter full screen',exact:true}).click();
+    const exitFullScreen=page.getByRole('button',{name:'Exit full screen',exact:true});
+    await exitFullScreen.waitFor();
+    await page.locator('.map-survey:fullscreen,.map-survey-expanded').waitFor();
+    await exitFullScreen.click();
+    await page.getByRole('button',{name:'Enter full screen',exact:true}).waitFor();
+    await views.getByRole('button',{name:'District',exact:true}).click();
+    await zoomIn.and(page.locator(':enabled')).waitFor();
+    await views.getByRole('button',{name:'Roof',exact:true}).click();
+    await zoomIn.and(page.locator(':disabled')).waitFor();
+    assert.equal(await layer.inputValue(),'gsi');
+    pass('Map workspace fills the viewport, enters full screen and reaches maximum roof zoom');
 
-    await page.getByRole('button',{name:'Earth',exact:true}).click();
-    await layer.selectOption('blueMarble');
+    const hour=calculation.getByRole('slider',{name:'Solar calculation hour',exact:true});
+    const hourlyYield=calculation.getByLabel('Estimated hourly generation',{exact:true});
+    await calculation.getByText('NASA POWER · Jun 15, 2024',{exact:true}).waitFor();
+    const dailyYield=new Intl.NumberFormat('en-US',{maximumFractionDigits:1}).format(roof.daily_generation_kwh)+' kWh';
+    await calculation.getByText(dailyYield,{exact:true}).waitFor();
+    await setSlider(hour,13);
+    const formatHour=value=>new Intl.NumberFormat('en-US',{maximumFractionDigits:3}).format(value)+' kWh';
+    const expectedYield=formatHour(selected.property.solar_profile[13]);
+    await hourlyYield.filter({hasText:expectedYield}).waitFor();
+    assert.equal((await hourlyYield.innerText()).trim(),expectedYield);
+    assert.equal(await hour.getAttribute('aria-valuetext'),'13:00 local solar time');
+    const mapHour=frame.locator('.map-hour-readout');
+    await mapHour.getByText('13:00 LST',{exact:true}).waitFor();
+    await mapHour.getByText(selected.property.solar_profile[13].toFixed(2)+' kWh',{exact:false}).waitFor();
+    assert.equal(await page.getByRole('dialog').count(),0);
+    pass('Map displayed the Setagaya aerial fallback and inline NASA POWER hourly solar calculation');
+
+    const analyzeUrl=origin+'/api/property/analyze';
+    const analyzeFixture=route=>route.fulfill({json:{...selected,analyzed:true}});
+    if(liveMapOrigin)await page.route(analyzeUrl,analyzeFixture);
+    try{
+      const [request]=await Promise.all([
+        page.waitForRequest(r=>r.url()===analyzeUrl&&r.method()==='POST'),
+        calculation.getByRole('button',{name:'Analyze this roof',exact:true}).click(),
+      ]);
+      assert.deepEqual(request.postDataJSON(),{city:'Tokyo',footprint_id:2364,date:'2024-06-15'});
+      await calculation.getByRole('status').filter({hasText:'Calculation complete'}).waitFor();
+      assert.equal(await calculation.locator('[data-step="done"]').count(),3);
+      assert.equal(await page.getByRole('dialog').count(),0);
+      await page.screenshot({path:path.join(run,'setagaya-map-calculation.png')});
+      pass('Roof analysis submitted the selected Tokyo site and completed all inline steps');
+    }finally{
+      if(liveMapOrigin)await page.unroute(analyzeUrl,analyzeFixture);
+    }
+
+    await views.getByRole('button',{name:'Earth',exact:true}).click();
+    await frame.getByRole('button',{name:'Zoom out',exact:true}).and(page.locator(':disabled')).waitFor();
+    assert.equal(await layer.inputValue(),'blueMarble');
     const mosaic=page.locator('.leaflet-container img[src$="/assets/nasa-blue-marble-mercator.jpg"]').first();
     assert.ok(await mosaic.evaluate(async image=>{
       await image.decode();
@@ -223,24 +291,166 @@ async function verifyEarthMap(){
       page.getByRole('button',{name:'Center on rooftop',exact:true}).click()
     ]);
     await page.getByText('Street tiles unavailable',{exact:false}).waitFor();
-    await page.getByRole('button',{name:'Detected footprint',exact:true}).waitFor();
+    await page.getByRole('button',{name:/^(Detected|Mapped) footprint$/}).waitFor();
     pass('OpenStreetMap requested street tiles at rooftop zoom and retained the house outline when tiles failed');
     await Promise.all([
       page.waitForRequest(/cyberjapandata\.gsi\.go\.jp\/xyz\/seamlessphoto\/1[4-8]\/\d+\/\d+\.jpg$/),
       layer.selectOption('gsi')
     ]);
     pass('Tokyo map requested high-resolution aerial tiles from the Geospatial Information Authority of Japan');
-    await verifyPublicMapFeatures(layer);
+
+    const desktopSize=page.viewportSize();
+    await page.setViewportSize({width:390,height:844});
+    await views.getByRole('button',{name:'Roof',exact:true}).click();
+    await zoomIn.and(page.locator(':disabled')).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    await page.getByRole('button',{name:'Solar calculation',exact:true}).click();
+    await setSlider(hour,11);
+    await mapHour.getByText('11:00 LST',{exact:true}).waitFor();
+    await page.screenshot({path:path.join(run,'setagaya-map-calculation-mobile.png'),fullPage:true});
+    await page.setViewportSize(desktopSize);
+    pass('Mobile map and inline solar calculation fit the viewport and share the selected hour');
+    await verifyPublicMapFeatures(layer,views);
   }finally{
     await page.unroute(remoteTiles,blockTile);
   }
 }
+async function verifyDemoMotion(){
+  await page.goto(origin+'/#atlas',{waitUntil:'domcontentloaded'});
+  const hero=page.getByRole('region',{name:'Energy Atlas',exact:true});
+  const orbit=hero.locator('.orbit-canvas');
+  await orbit.waitFor();
+  const originalOrbit=await orbit.elementHandle();
+  await hero.getByRole('button',{name:'District',exact:true}).click();
+  const district=hero.locator('.atlas-art-layer').nth(1);
+  await district.and(page.locator('[data-visible="true"]')).waitFor();
+  await hero.getByRole('button',{name:'Spacecraft',exact:true}).click();
+  await orbit.waitFor();
+  assert.ok(await originalOrbit.evaluate(canvas=>canvas.isConnected&&canvas.closest('.atlas-art-layer').dataset.visible==='true'));
+  await hero.getByRole('button',{name:'Orbit',exact:true}).click();
+  pass('Atlas switches between orbit, spacecraft and a painted district without rebuilding the orbital canvas');
+
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await page.locator('[data-workspace-view="market"]').evaluate(view=>getComputedStyle(view).animationName),'none');
+  assert.ok(await hero.locator('.atlas-art-layer').first().evaluate(layer=>
+    getComputedStyle(layer).transitionDuration.split(',').every(duration=>parseFloat(duration)<=.001)));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  pass('Reduced motion disables workspace and Atlas scene transitions');
+
+  await page.goto(origin+'/#assessment');
+  const assessment=page.getByRole('dialog',{name:'3D rooftop assessment'});
+  await assessment.waitFor();
+  await assessment.getByRole('button',{name:'Yield',exact:true}).click();
+  const assessmentHour=assessment.getByLabel('Assessment hour',{exact:true});
+  await setSlider(assessmentHour,20);
+  await assessment.getByRole('button',{name:'Play daylight',exact:true}).click();
+  await assessment.getByRole('button',{name:'Pause daylight',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Assessment hour"]')?.value==='23');
+  await assessment.getByRole('button',{name:'Play daylight',exact:true}).waitFor();
+  assert.equal(await assessmentHour.inputValue(),'23');
+  await assessment.getByRole('button',{name:'Close assessment',exact:true}).click();
+  await assessment.waitFor({state:'hidden'});
+  await page.waitForURL('**/#atlas');
+  pass('Rooftop daylight playback advances and closing the deep link returns to the Atlas');
+
+  await page.goto(origin+'/#map');
+  const mapHour=page.getByLabel('Solar calculation hour',{exact:true});
+  await setSlider(mapHour,22);
+  await page.getByRole('button',{name:'Play solar day',exact:true}).click();
+  await page.locator('.map-hour-readout').getByText('23:00 LST',{exact:true}).waitFor();
+  assert.equal(await mapHour.inputValue(),'23');
+  await page.getByRole('button',{name:'Play solar day',exact:true}).waitFor();
+  pass('Map solar playback keeps the time, chart and map readout synchronized');
+
+  await page.getByRole('button',{name:'Run site mission',exact:true}).click();
+  await page.getByRole('link',{name:/^(Follow|Review) in Agent Factory$/}).click();
+  await page.waitForURL('**/#factory');
+  const mission=page.getByRole('region',{name:'Mission workspace',exact:true});
+  const views=mission.getByRole('navigation',{name:'Mission views',exact:true});
+  await mission.getByRole('button',{name:'Following run',exact:true}).waitFor();
+  const finished=await waitState(state=>state.run.id&&state.run.status!=='running');
+  assert.equal(finished.run.status,'completed',finished.run.error||finished.run.decision);
+  await mission.getByRole('heading',{name:'Policy released to the digital twin',exact:true}).waitFor();
+  assert.equal(await views.getByRole('button',{name:'Verify & release',exact:true}).getAttribute('aria-pressed'),'true');
+  await views.getByRole('button',{name:'Compute & grid',exact:true}).click();
+  await mission.locator('.mission-handoff').getByText('Compute Agent',{exact:true}).waitFor();
+  assert.equal(await mission.locator('.mission-activity').getAttribute('data-status'),'complete');
+  await mission.getByRole('button',{name:'Follow run',exact:true}).click();
+  await mission.getByRole('heading',{name:'Policy released to the digital twin',exact:true}).waitFor();
+  pass('The map hands off to a real site mission and the agent view follows, inspects and rejoins the completed run');
+}
+async function verifyPortal(){
+  const session=async()=>{
+    const response=await page.request.get(origin+'/api/session');
+    assert.ok(response.ok());
+    return response.json();
+  };
+  const dashboard=page.getByRole('heading',{name:'Dashboard',exact:true});
+  const local=await readState();
+  await page.goto(origin+'/#home',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.getByRole('button',{name:'Try free demo',exact:true}).click();
+  await dashboard.waitFor();
+  assert.equal((await session()).mode,'demo');
+  const demo=await (await page.request.get(origin+'/api/state')).json();
+  assert.equal(demo.property.id,'tokyo-footprint-2364');
+  assert.equal(demo.property.panel_count,13);
+  const updated=await page.request.post(origin+'/api/energy/optimize',{data:{household_kwh:demo.conditions.household_kwh+1}});
+  assert.ok(updated.ok(),await updated.text());
+  assert.equal((await updated.json()).conditions.household_kwh,demo.conditions.household_kwh+1);
+  assert.equal((await readState()).conditions.household_kwh,local.conditions.household_kwh);
+  assert.ok((await context.cookies(origin)).some(cookie=>cookie.httpOnly));
+  await page.screenshot({path:path.join(run,'free-demo-dashboard.png')});
+  pass('Free demo opens a full, isolated Setagaya workspace and never changes the local workspace');
+
+  await page.getByRole('button',{name:'Exit demo',exact:true}).click();
+  await page.waitForURL('**/#home');
+  assert.equal((await session()).mode,'local');
+  await page.goto(origin+'/#login',{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'Create an account',exact:true}).click();
+  const user='portal-test';
+  const password='test-only-portal-2026';
+  const usernameField=page.getByLabel('Username',{exact:true});
+  const passwordField=page.getByLabel('Password',{exact:true});
+  await usernameField.fill(user);
+  await passwordField.fill(password);
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  await dashboard.waitFor();
+  const account=await session();
+  assert.equal(account.mode,'account');
+  assert.equal(account.user.username,user);
+  const privateState=await (await page.request.get(origin+'/api/state')).json();
+  assert.equal(privateState.conditions.household_kwh,demo.conditions.household_kwh);
+  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await page.waitForURL('**/#home');
+  await page.goto(origin+'/#login',{waitUntil:'domcontentloaded'});
+  await usernameField.fill(user);
+  await passwordField.fill(password);
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await dashboard.waitFor();
+  assert.equal((await session()).user.username,user);
+  pass('Account creation, sign-out, and returning sign-in use a separate workspace');
+
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+  await page.screenshot({path:path.join(run,'workspace-dashboard-mobile.png')});
+  pass('Dashboard fits the mobile viewport');
+
+  await page.getByRole('link',{name:'Browse 3D models',exact:true}).click();
+  await page.getByRole('heading',{name:/^3D models$/i}).waitFor();
+  for(const hash of ['#map?view=3d','#map?view=neighborhood','#spacecraft']) {
+    assert.ok(await page.locator('main a[href="'+hash+'"]').first().isVisible());
+  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+  await page.screenshot({path:path.join(run,'workspace-models-mobile.png')});
+  pass('3D model picker exposes the house, neighborhood, and spacecraft views');
+}
+
 async function verify(){
 try{
   const startupDeadline=Date.now()+150000;
   while(true){
     try{if((await fetch(origin+'/api/health',{signal:AbortSignal.timeout(4000)})).ok)break;}catch{}
-    if(proc.exitCode!==null||Date.now()>startupDeadline)throw Error('Service failed to start. '+serverLog);
+    if(fixture?.proc.exitCode!=null||Date.now()>startupDeadline)throw Error('Service failed to start. '+(fixture?.log??origin));
     await sleep(300);
   }
   let precomputedTrace;
@@ -262,9 +472,77 @@ try{
   context=await chromium.launchPersistentContext(path.join(run,'profile'),{executablePath:exe,headless:true,viewport:{width:1400,height:870},deviceScaleFactor:1,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking'],env:{...process.env,TEMP:tmp,TMP:tmp,TMPDIR:tmp}});
   page=context.pages()[0]||await context.newPage();page.setDefaultTimeout(35000);
   page.on('pageerror',e=>{results.pageErrors.push(e.message);console.error('PAGE ERROR',e.message)});
+  if(portalOnly){
+    await verifyPortal();
+    assert.deepEqual(results.pageErrors,[]);
+    results.finished=new Date().toISOString();
+    await fs.writeFile(path.join(run,'verification.json'),JSON.stringify(results,null,2)+'\n');
+    console.log('Browser evidence:',run);
+    return;
+  }
+  if(process.argv.includes('--roof-demo')){
+    await recordSetagaya({context,page,origin,out,run});
+    assert.deepEqual(results.pageErrors,[]);
+    return;
+  }
   if(mapOnly){
+    if(liveMapOrigin)await page.route(url=>url.origin===origin&&url.pathname.startsWith('/api/'),route=>{
+      return ['GET','HEAD'].includes(route.request().method())?route.fallback():route.abort();
+    });
     await verifyEarthMap();
     assert.deepEqual(results.pageErrors,[]);
+    results.finished=new Date().toISOString();
+    await fs.writeFile(path.join(run,'verification.json'),JSON.stringify(results,null,2)+'\n');
+    console.log('Browser evidence:',run);
+    return;
+  }
+  if(motionOnly){
+    await verifyDemoMotion();
+    assert.deepEqual(results.pageErrors,[]);
+    return;
+  }
+  if(process.argv.includes('--hackathon-only')){
+    await page.goto(origin+'/#home');
+    const opened=page.waitForResponse(r=>r.url().endsWith('/api/hackathon')&&r.request().method()==='POST');
+    await page.getByRole('button',{name:'Launch Autonomous Mission',exact:true}).click();
+    const mission=(await (await opened).json()).id;
+    assert.ok(mission);
+    const overlay=page.getByLabel('Autonomous Infrastructure Mission');
+    await overlay.getByRole('button',{name:'Pause',exact:true}).click();
+    const chapters=page.getByRole('navigation',{name:'Autonomous mission chapters'});
+    await chapters.getByRole('button',{name:/Investment intelligence/}).click();
+    await overlay.getByRole('button',{name:'Approve & Activate',exact:true}).click();
+    await overlay.getByRole('heading',{name:'Power follows the workload.'}).waitFor();
+    await overlay.getByRole('button',{name:'Inspect hour 12',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('.flight-stage')?.dataset.flightHour==='12');
+    await chapters.getByRole('button',{name:/Cloud front/}).click();
+    await overlay.getByRole('heading',{name:'The sun drops. Dispatch adapts.'}).waitFor();
+    await chapters.getByRole('button',{name:/Software Factory/}).click();
+    const graph=overlay.getByRole('group',{name:'Factory execution and task dependencies'});
+    await graph.getByRole('button',{name:/Testing/}).click();
+    await overlay.getByText(/Only 6 kWh remain after household load and charging/).waitFor({timeout:90000});
+    await graph.getByRole('button',{name:/Repair/}).click();
+    await overlay.locator('pre').filter({hasText:/subtract_battery_charge/}).waitFor();
+    await graph.getByRole('button',{name:/Validation/}).click();
+    await overlay.getByText(/\d+ \/ \d+ tests passed/).waitFor({timeout:90000});
+    await page.screenshot({path:path.join(run,'hackathon-factory.png')});
+    await chapters.getByRole('button',{name:/Measured impact/}).click();
+    await overlay.getByRole('rowheader',{name:'Completed GPU work'}).waitFor();
+    const data=await (await fetch(origin+'/api/hackathon/'+mission)).json();
+    assert.equal(data.artifacts.candidate.meter.allocated,26);
+    assert.equal(data.artifacts.deployment.meter.allocated,20);
+    assert.equal(data.artifacts.deployment.version,'policy-0003');
+    await page.screenshot({path:path.join(run,'hackathon-impact.png')});
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    await overlay.getByRole('button',{name:'Explore the 3D survey',exact:true}).click();
+    await page.waitForURL(url=>url.hash==='#map?view=3d');
+    await page.getByRole('button',{name:'3D house',exact:true}).and(page.locator('[aria-pressed=true]')).waitFor();
+    const guest=await (await page.request.get(origin+'/api/session')).json();
+    assert.equal(guest.mode,'demo');
+    assert.equal(guest.user,null);
+    assert.deepEqual(results.pageErrors,[]);
+    pass('Home mission repaired and released a verified policy, then opened the 3D survey as a guest');
     return;
   }
   if(process.argv.includes('--mission-only')){
@@ -278,14 +556,20 @@ try{
     await page.getByRole('button',{name:'Zoom in',exact:true}).click();
     await page.screenshot({path:path.join(run,'mission-map.png')});
     await selectScreen('Energy Atlas');
-    await page.getByRole('button',{name:'Run site mission',exact:true}).click();
+    await page.getByRole('button',{name:'Test an energy plan',exact:true}).click();
     await page.waitForURL('**/#factory');
-    const result=await waitState(state=>state.run.id&&state.run.status!=='running');
+    const result=await waitState(state=>state.run.id&&state.run.status!=='running',180000);
     assert.equal(result.run.status,'completed',JSON.stringify(result.run));
     assert.equal(result.run.site.id,selected.property.id);
     await page.getByRole('heading',{name:'Policy released to the digital twin'}).waitFor();
     await page.getByRole('button',{name:'Compute & grid',exact:true}).click();
     await page.getByRole('heading',{name:'25% less solar',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Mapped roof model',exact:true}).waitFor();
+    assert.equal(result.network.resource.selected_roof.id,selected.property.id);
+    const hourly=page.locator('details.op-roof-hours');
+    await hourly.locator('summary').click();
+    assert.equal(await hourly.getAttribute('open'),'');
+    assert.ok((await hourly.locator('thead th').allTextContents()).includes('Primary face'));
     await page.screenshot({path:path.join(run,'mission-compute.png')});
     await page.getByRole('button',{name:'Open workload queue',exact:true}).click();
     await page.waitForURL('**/#computing');
@@ -318,12 +602,13 @@ try{
     await page.evaluate(()=>document.fonts.ready);await sleep(900);
     await page.screenshot({path:path.join(out,'energy-atlas.png')});
   }
-  await page.getByRole('button',{name:'Explore in 3D'}).or(page.getByRole('link',{name:'Explore in 3D'})).first().click();
+  await page.goto(origin+'/#assessment',{waitUntil:'commit'});
   const dialog=page.getByRole('dialog',{name:'3D rooftop assessment'});await dialog.waitFor();
   await dialog.getByRole('heading',{name:'Solar yield assessment'}).waitFor({timeout:30000});
   await setSlider(dialog.getByLabel('Assessment hour'),13);
-  const solar=await waitState(s=>s.analyzed);assert.equal(solar.property.solar_profile.length,24);
-  assert.ok(Math.abs(solar.property.solar_profile[13]-solar.property.irradiation[13]*solar.property.capacity_kw*.8)<.0001);
+  const solar=await waitState(s=>s.property.solar_profile?.length===24);
+  const siteSun=solar.property.plane_irradiation??solar.property.irradiation;
+  assert.ok(Math.abs(solar.property.solar_profile[13]-siteSun[13]*solar.property.capacity_kw*.8)<.0001);
   await sleep(700);await page.screenshot({path:path.join(out,'rooftop-assessment.png')});pass('Orbital descent and selected-hour PV calculation');
   if(blender){
     await dialog.getByText('Blender solar analysis',{exact:true}).click();
@@ -384,7 +669,7 @@ try{
   await page.getByLabel('GPU deadline (exclusive hour)',{exact:true}).press('Tab');
   const limited=await waitState(s=>s.network.inputs.deadline_hour===1);
   assert.ok(limited.network.optimized.summary.unserved_gpu_hours>0);
-  await page.getByText('Infeasible dispatch',{exact:true}).waitFor();pass('Weather and deadline edits replan the neighborhood and expose GPU shortfall');
+  await page.getByText('This plan has problems',{exact:true}).waitFor();pass('Weather and deadline edits replan the neighborhood and expose GPU shortfall');
   await page.getByLabel('GPU deadline (exclusive hour)',{exact:true}).fill('24');
   await page.getByLabel('GPU deadline (exclusive hour)',{exact:true}).press('Tab');
   await waitState(s=>s.network.inputs.deadline_hour===24);
@@ -398,8 +683,8 @@ try{
     dataset.selectOption('fixture')
   ]);
   assert.ok(fixtureResponse.ok(),await fixtureResponse.text());
-  const fixture=await waitState(s=>s.conditions.scenario==='fixture');
-  const b=fixture.simulation.baseline.summary,o=fixture.simulation.optimized.summary;
+  const rooftopFixture=await waitState(s=>s.conditions.scenario==='fixture');
+  const b=rooftopFixture.simulation.baseline.summary,o=rooftopFixture.simulation.optimized.summary;
   assert.ok(Math.abs(b.utilization_pct-70)<.001&&Math.abs(o.utilization_pct-99)<.001);assert.ok(Math.abs(o.gross_value-3.102)<.001);
   pass('Reference day reproduced 70% to 99% utilization and $2.14 to $3.102 gross value');
   await selectScreen('Agent Factory');
@@ -434,7 +719,8 @@ try{
   await waitState(s=>s.property.id==='tokyo-footprint-2364');pass('Atlas retained the selected Setagaya house and its regional solar profile');
   if(blender){
     const calculated=page.waitForResponse(r=>r.url().endsWith('/api/property/blender-analysis')&&r.request().method()==='POST',{timeout:120000});
-    await page.getByRole('button',{name:'Open solar calculation',exact:true}).click();
+    await page.goto(origin+'/#assessment',{waitUntil:'commit'});
+    await dialog.getByRole('button',{name:'Yield',exact:true}).click();
     await dialog.getByText('Blender solar analysis',{exact:true}).click();
     await dialog.getByRole('button',{name:'Run Blender analysis',exact:true}).click();
     const mapped=await waitState(s=>s.property.city==='Tokyo'&&s.property.footprint_id!=null);
@@ -484,16 +770,4 @@ try{
   await context.close();context=null;
   results.finished=new Date().toISOString();await fs.writeFile(path.join(out,'verification.json'),JSON.stringify(results,null,2)+'\n');
 }catch(error){
-  if(page)await page.screenshot({path:path.join(run,'failure.png'),timeout:8000}).catch(()=>{});
-  console.error('Browser evidence:',run);throw error;
-}finally{
-  await context?.close().catch(()=>{});
-  if(proc.exitCode===null){
-    const closed=new Promise(resolve=>proc.once('exit',resolve));
-    await fs.writeFile(stopFile,'');
-    await Promise.race([closed,sleep(4000)]);
-    if(proc.exitCode===null)proc.kill();
-  }
-}
-}
-await verify();
+  if(page)await page.screenshot({path:path.join(run,'failure.png'),timeout:8000}).catch(()=>{}

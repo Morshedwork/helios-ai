@@ -1,0 +1,18 @@
+services:
+  - name: helios-analysis
+    type: web
+    runtime: docker
+    branch: main
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: HELIOS_DATA_DIR
+        value: /var/lib/helios
+      - key: HELIOS_REQUIRE_SITE_PROXY
+        value: '1'
+      - key: HELIOS_REQUIRE_SESSION
+        value: '1'
+      - key: HELIOS_LLM_ROUTES
+        value: '[]'
+      - key: HELIOS_SITE_PROXY_TOKEN
+        sync: false

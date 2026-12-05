@@ -17,10 +17,12 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .models import BlenderAnalysis
 from .satellite import PERFORMANCE_RATIO
+from .survey_roof import dot
 
 
 PROJECT = Path(__file__).resolve().parent.parent
 SCRIPT = PROJECT / "scripts" / "blender-rooftop.py"
+TOKYO_COMPONENTS = PROJECT / "frontend" / "public" / "assets" / "nasa-power-tokyo-2024-06-15.json"
 TIMEOUT_SECONDS = 90
 GROUND_ALBEDO = .20
 RENDER_LOCK = threading.Lock()
@@ -36,13 +38,14 @@ class BlenderAnalysisError(RuntimeError):
 class RayHour(BaseModel):
     primary_sunlit_fraction: float | None = Field(ge=0, le=1)
     opposite_sunlit_fraction: float | None = Field(ge=0, le=1)
+    facet_sunlit_fractions: dict[str,float] | None = None
 
 
 class RayReport(BaseModel):
     blender_version: str = Field(min_length=1, max_length=80)
     samples_per_face: int = Field(gt=0)
     obstruction_count: int = Field(ge=0)
-    primary_area_fraction: float = Field(default=.5, gt=0, lt=1)
+    primary_area_fraction: float = Field(default=.5, ge=0, le=1)
     hours: list[RayHour] = Field(min_length=24, max_length=24)
 
 
@@ -158,11 +161,144 @@ def beam_and_diffuse(horizontal, up, extraterrestrial):
     return direct, max(0.0, horizontal - direct * up)
 
 
+def extraterrestrial_irradiance(day):
+    angle = math.tau * (day.timetuple().tm_yday - 1) / 365
+    return 1.367 * (1.00011 + .034221*math.cos(angle) + .00128*math.sin(angle)
+                    + .000719*math.cos(2*angle) + .000077*math.sin(2*angle))
+
+
+@lru_cache(maxsize=1)
+def archived_components():
+    """Read the optional NASA POWER beam and diffuse snapshot in kWh/m² per hour."""
+    try:
+        data = json.loads(TOKYO_COMPONENTS.read_text(encoding="utf-8"))
+        if data["timeStandard"] != "LST" or data["units"] != "kWh/m² per hour":
+            return None
+        coordinates = data["coordinates"]
+        rows = tuple((row["ghiKwhM2"], row["dniKwhM2"], row["dhiKwhM2"]) for row in data["hours"])
+        if [row["hour"] for row in data["hours"]] != list(range(24)) or not all(
+            math.isfinite(value) and value >= 0 for row in rows for value in row
+        ):
+            return None
+        return data["date"], (coordinates["latitude"], coordinates["longitude"]), rows
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def observed_components(prop):
+    archive = archived_components()
+    if archive is None or prop["source"] not in {"cached", "live"} or prop.get("time_standard") != "LST":
+        return None
+    day, coordinates, rows = archive
+    if prop["date"] != day or tuple(prop.get("resource_coordinates", prop["coordinates"])) != coordinates:
+        return None
+    if len(prop["irradiation"]) != len(rows) or any(
+        not math.isclose(horizontal, recorded, rel_tol=0, abs_tol=1e-6)
+        for horizontal, (recorded, _, _) in zip(prop["irradiation"], rows)
+    ):
+        return None
+    return tuple((direct, diffuse) for _, direct, diffuse in rows)
+
+
+def surveyed_hours(prop, rays=None):
+    """Transpose GHI to each occupied face before applying its measured ray fraction."""
+    model = prop["roof_model"]
+    faces = sorted((s for s in model["surfaces"] if s.get("panel_count",0)),
+                   key=lambda s:-s["panel_count"])
+    day = date.fromisoformat(prop["date"])
+    extraterrestrial = extraterrestrial_irradiance(day)
+    components = observed_components(prop)
+    hours = []
+    for hour, horizontal in enumerate(prop["irradiation"]):
+        sun = sun_position(day, *prop["coordinates"], hour, prop["source"]=="synthetic")
+        up = sun[2]
+        direct, diffuse = components[hour] if components is not None else beam_and_diffuse(horizontal, up, extraterrestrial)
+        unshaded = primary = others = primary_fraction = other_beam = other_exposed = 0.0
+        for index, face in enumerate(faces):
+            normal = face["normal"]
+            incidence = max(0., dot(normal, sun)) if up>0 else 0.
+            beam = direct*incidence
+            sky_view = (1+normal[2])/2
+            diffuse_plane = diffuse*sky_view + horizontal*GROUND_ALBEDO*(1-sky_view)
+            power = face["panel_count"]*model["module_kw"]*PERFORMANCE_RATIO
+            exposed = 1.
+            if rays and up>0:
+                coverage = rays.hours[hour].facet_sunlit_fractions or {}
+                exposed = coverage.get(face["id"])
+                if exposed is None or not (0 <= exposed <= 1):
+                    raise BlenderAnalysisError("Blender returned incomplete panel coverage on a surveyed roof facet.")
+            unshaded += (diffuse_plane+beam)*power
+            actual = (diffuse_plane+beam*exposed)*power
+            if index==0:
+                primary = actual
+                primary_fraction = exposed if incidence>0 else None
+            else:
+                others += actual
+                other_beam += beam*power
+                other_exposed += beam*power*exposed
+        hours.append({"hour":hour, "sun_elevation_deg":round(math.degrees(math.asin(max(-1,min(1,up)))),2),
+                      "sun_azimuth_deg":round(math.degrees(math.atan2(sun[0],sun[1]))%360,2)%360 if up>0 else None,
+                      "primary_sunlit_fraction":primary_fraction if up>0 and faces else None,
+                      "opposite_sunlit_fraction":other_exposed/other_beam if other_beam else None,
+                      "regional_kwh":round(horizontal*prop["capacity_kw"]*PERFORMANCE_RATIO,5),
+                      "unshaded_kwh":round(unshaded,5), "modeled_kwh":round(primary+others,5),
+                      "primary_kwh":round(primary,5), "opposite_kwh":round(others,5)})
+    return hours
+
+
+def survey_profile_version(prop):
+    # Earlier saved roofs used a GHI-only decomposition for this same geometry.
+    return "survey-poa-v2-nasa" if observed_components(prop) is not None else "survey-poa-v2-erbs"
+
+
+def fitted_estimate(prop):
+    model = prop["roof_model"]
+    prop.update(panel_count=model["panel_count"], capacity_kw=round(model["panel_count"]*model["module_kw"],3),
+                usable_area_m2=model["usable_area_m2"], area_m2=model["roof_area_m2"])
+    hours = surveyed_hours(prop)
+    profile = [row["unshaded_kwh"] for row in hours]
+    factor = prop["capacity_kw"]*PERFORMANCE_RATIO
+    component_source = ("NASA POWER direct and diffuse irradiation" if observed_components(prop) is not None
+                        else "an Erbs-derived direct and diffuse split")
+    prop.update(survey_profile_version=survey_profile_version(prop),
+                plane_irradiation=[round(value/factor,7) if factor else 0 for value in profile],
+                regional_solar_profile=[row["regional_kwh"] for row in hours], solar_profile=profile,
+                daily_generation_kwh=round(sum(profile),4),
+                annual_generation_kwh=round(prop["capacity_kw"]*prop["annual_yield_kwh_kwp"],2),
+                model_basis="400 W modules fitted inside mapped roof planes; 0.25 m perimeter setback, 0.04 m spacing. "
+                            f"Hourly roof-plane solar irradiation uses regional GHI, {component_source}, an isotropic sky and 0.80 performance ratio. "
+                            "The Blender trace separately estimates direct-beam shading.")
+    return prop
+
+
 def analyze_rooftop(property_data, settings: BlenderAnalysis, runtime):
     day = date.fromisoformat(property_data["date"])
     latitude, longitude = property_data["coordinates"]
     source = property_data["source"]
     sun_vectors = [sun_position(day, latitude, longitude, hour, source == "synthetic") for hour in range(24)]
+    if "roof_model" in property_data:
+        model = property_data["roof_model"]
+        geometry = {"surfaces":model["surfaces"], "panel_layout":model["panel_layout"],
+                    "neighbors":model.get("neighbors",[]) if settings.nearby_obstructions else []}
+        rays = trace_roof({"survey_geometry":geometry,"nearby_obstructions":settings.nearby_obstructions,
+                           "sun_vectors":[v if v[2]>0 else None for v in sun_vectors]}, runtime)
+        hours = surveyed_hours(property_data, rays)
+        totals = {key:round(sum(row[key] for row in hours),5) for key in ("regional_kwh","unshaded_kwh","modeled_kwh")}
+        loss = round(totals["unshaded_kwh"]-totals["modeled_kwh"],5)
+        roofs = [s for s in model["surfaces"] if s["kind"]=="roof"]
+        primary = max(roofs,key=lambda s:s["panel_count"])
+        return {**totals,"engine":"Blender","blender_version":rays.blender_version,"city":property_data["city"],
+                "date":day.isoformat(),"time_standard":property_data["time_standard"],"resource_source":source,
+                "geometry_source":property_data["geometry_source"],"building_id":model["building_id"],
+                "orientation_basis":"Mapped roof planes; first group is the facet with the most fitted panels",
+                "tilt_deg":primary["tilt_deg"],"azimuth_deg":primary["azimuth_deg"],
+                "nearby_obstructions":settings.nearby_obstructions,"obstruction_count":rays.obstruction_count,
+                "area_m2":model["roof_area_m2"],"modeled_roof_area_m2":model["roof_area_m2"],
+                "footprint_id":property_data["footprint_id"],"footprint_area_m2":property_data["footprint_area_m2"],
+                "capacity_kw":property_data["capacity_kw"],"primary_area_fraction":primary["area_m2"]/sum(s["area_m2"] for s in roofs),
+                "modeled_primary_panels":primary["panel_count"],"modeled_opposite_panels":model["panel_count"]-primary["panel_count"],
+                "samples_per_face":rays.samples_per_face,"samples_per_panel":9,"shade_loss_kwh":loss,
+                "shade_loss_pct":round(100*loss/totals["unshaded_kwh"],2) if totals["unshaded_kwh"] else None,"hours":hours}
     outlines = {key: property_data[key] for key in ("outline_xy_m", "obstruction_outlines_xy_m")
                 if key in property_data}
     rays = trace_roof({**settings.model_dump(), **outlines, "area_m2": property_data["area_m2"],
@@ -177,9 +313,7 @@ def analyze_rooftop(property_data, settings: BlenderAnalysis, runtime):
     capacity = property_data["capacity_kw"]
     primary_weight = math.floor(panels * rays.primary_area_fraction + .5) / panels if panels else 0
     opposite_weight = 1 - primary_weight
-    day_angle = math.tau * (day.timetuple().tm_yday - 1) / 365
-    extraterrestrial = 1.367 * (1.00011 + .034221 * math.cos(day_angle) + .00128 * math.sin(day_angle)
-                                + .000719 * math.cos(2 * day_angle) + .000077 * math.sin(2 * day_angle))
+    extraterrestrial = extraterrestrial_irradiance(day)
     hours = []
     for hour, ((east, north, up), ray, horizontal, regional) in enumerate(zip(
             sun_vectors, rays.hours, property_data["irradiation"], property_data["solar_profile"], strict=True)):
@@ -196,12 +330,14 @@ def analyze_rooftop(property_data, settings: BlenderAnalysis, runtime):
         primary_beam = direct * primary_incidence * primary_weight
         opposite_beam = direct * opposite_incidence * opposite_weight
         unshaded = (diffuse_on_roof + primary_beam + opposite_beam) * capacity * PERFORMANCE_RATIO
-        modeled = (diffuse_on_roof + primary_beam * (primary_sunlit or 0.0)
-                   + opposite_beam * (opposite_sunlit or 0.0)) * capacity * PERFORMANCE_RATIO
+        primary_yield = (diffuse_on_roof * primary_weight + primary_beam * (primary_sunlit or 0.0)) * capacity * PERFORMANCE_RATIO
+        opposite_yield = (diffuse_on_roof * opposite_weight + opposite_beam * (opposite_sunlit or 0.0)) * capacity * PERFORMANCE_RATIO
+        modeled = primary_yield + opposite_yield
         hours.append({"hour": hour, "sun_elevation_deg": round(math.degrees(math.asin(max(-1, min(1, up)))), 2),
                       "sun_azimuth_deg": round(math.degrees(math.atan2(east, north)) % 360, 2) % 360 if up > 0 else None,
                       "primary_sunlit_fraction": primary_sunlit, "opposite_sunlit_fraction": opposite_sunlit,
-                      "regional_kwh": regional, "unshaded_kwh": round(unshaded, 5), "modeled_kwh": round(modeled, 5)})
+                      "regional_kwh": regional, "unshaded_kwh": round(unshaded, 5), "modeled_kwh": round(modeled, 5),
+                      "primary_kwh": round(primary_yield, 5), "opposite_kwh": round(opposite_yield, 5)})
 
     regional, unshaded, modeled = (round(math.fsum(row[key] for row in hours), 5)
                                   for key in ("regional_kwh", "unshaded_kwh", "modeled_kwh"))
@@ -216,6 +352,7 @@ def analyze_rooftop(property_data, settings: BlenderAnalysis, runtime):
             "footprint_id": property_data.get("footprint_id"), "footprint_area_m2": footprint_area,
             "modeled_roof_area_m2": roof_surface_area, "capacity_kw": capacity,
             "primary_area_fraction": rays.primary_area_fraction, "samples_per_face": rays.samples_per_face,
+            "modeled_primary_panels": round(panels * primary_weight), "modeled_opposite_panels": round(panels * opposite_weight),
             "obstruction_count": rays.obstruction_count, "regional_kwh": regional, "unshaded_kwh": unshaded,
             "modeled_kwh": modeled, "shade_loss_kwh": shade_loss,
             "shade_loss_pct": round(100 * shade_loss / unshaded, 2) if unshaded > 0 else None, "hours": hours}

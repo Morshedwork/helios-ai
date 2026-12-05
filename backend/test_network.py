@@ -7,6 +7,18 @@ import pytest
 from backend.network import simulate_network
 
 
+def test_blender_profile_replaces_only_the_selected_roof():
+    profile = [0.] * 12 + [1.4, 2.1, .3] + [0.] * 9
+    baseline = simulate_network()
+    detailed = simulate_network({"selected_roof_profile": profile})
+    stressed = simulate_network({"selected_roof_profile": profile, "solar_scale": .75})
+    assert detailed["rooftops"][0]["solar_profile"] == profile
+    assert detailed["rooftops"][1:] == baseline["rooftops"][1:]
+    assert stressed["rooftops"][0]["solar_profile"] == pytest.approx([hour * .75 for hour in profile])
+    assert detailed["optimized"]["hours"][13]["generation"] - baseline["optimized"]["hours"][13]["generation"] == pytest.approx(
+        profile[13] - baseline["rooftops"][0]["solar_profile"][13])
+
+
 def test_neighborhood_and_gpu_procurement():
     n = simulate_network()
     assert len(n["rooftops"]) == 20

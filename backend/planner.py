@@ -211,10 +211,12 @@ def is_complex_review(objective):
 
 
 class Planner:
-    def __init__(self, settings_path=None):
+    def __init__(self, settings_path=None, *, local_only=False):
         self.routes = []
         self.configuration_error = False
         self.cooldowns = {}
+        if local_only:
+            return
         try:
             self.routes = model_routes(read_settings(settings_path))
         except (OSError, ValueError):

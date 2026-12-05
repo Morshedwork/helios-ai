@@ -1,5 +1,6 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {ChevronDown, ScanLine} from 'lucide-react';
+import {workspaceFetch} from './workspace-api';
 import './blender-analysis.css';
 
 const series = [
@@ -63,15 +64,15 @@ function BlenderReport({report, hour, setHour}) {
         {series.map(({key, label}) => <div key={key}><dt>{label}</dt><dd>{formatEnergy(selected[key])}</dd></div>)}
         <div><dt>Sun position</dt><dd>{degrees.format(selected.sun_elevation_deg)}° elevation{azimuth}</dd></div>
         <div><dt>Primary face in direct sun</dt><dd>{formatSunlit(selected.primary_sunlit_fraction)}</dd></div>
-        <div><dt>Opposite face in direct sun</dt><dd>{formatSunlit(selected.opposite_sunlit_fraction)}</dd></div>
+        <div><dt>{report.samples_per_panel?'Other faces in direct sun':'Opposite face in direct sun'}</dt><dd>{formatSunlit(selected.opposite_sunlit_fraction)}</dd></div>
       </dl>
     </div>
-    <p className="blender-report-meta">Blender {report.blender_version} · {report.samples_per_face} samples per face · {report.obstruction_count} modeled obstructions</p>
+    <p className="blender-report-meta">Blender {report.blender_version} · {report.samples_per_panel?`${report.samples_per_panel} samples per panel`:`${report.samples_per_face} samples per face`} · {report.obstruction_count} modeled obstructions</p>
   </div>;
 }
 
 async function requestAnalysis(settings, signal) {
-  const response = await fetch('/api/property/blender-analysis', {
+  const response = await workspaceFetch('/api/property/blender-analysis', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(settings), signal,
   });
   const body = await response.json().catch(() => null);
@@ -92,6 +93,7 @@ export default function BlenderAnalysis({property, propertyBusy, hour, setHour, 
   const autoStarted = useRef(false);
   const request = useRef(null);
   const detected = property.footprint_id != null;
+  const surveyed = property.roof_model;
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     if (!autoRun || propertyBusy || autoStarted.current) return;
@@ -137,9 +139,9 @@ export default function BlenderAnalysis({property, propertyBusy, hour, setHour, 
         {detected && <p>{energy.format(property.footprint_area_m2)} m² OpenStreetMap footprint</p>}
         <form onSubmit={event => {event.preventDefault(); void runAnalysis();}}>
           <fieldset disabled={propertyBusy || run.pending}>
-            <label className="form-field"><span>Roof tilt (°)</span><input type="number" min="0" max="60" step="0.1" required value={settings.tilt_deg} onChange={event => update('tilt_deg', event.target.value)}/></label>
+            {surveyed ? <p>{surveyed.surfaces.filter(face=>face.kind==='roof').length} roof faces · {surveyed.panel_layout.length} proposed panels. The model supplies each panel’s pitch and direction.</p> : <><label className="form-field"><span>Roof tilt (°)</span><input type="number" min="0" max="60" step="0.1" required value={settings.tilt_deg} onChange={event => update('tilt_deg', event.target.value)}/></label>
             <label className="form-field"><span>Primary face azimuth (°)</span><input type="number" min="0" max="359.9" step="0.1" required value={settings.azimuth_deg} onChange={event => update('azimuth_deg', event.target.value)} aria-describedby="blender-azimuth-hint"/></label>
-            <p id="blender-azimuth-hint">Clockwise from north. The opposite face is 180° away.</p>
+            <p id="blender-azimuth-hint">Clockwise from north. The opposite face is 180° away.</p></>}
             <label className="blender-checkbox"><input type="checkbox" checked={settings.nearby_obstructions} onChange={event => update('nearby_obstructions', event.target.checked)}/>Include modeled nearby obstructions</label>
             <button type="submit" className="gold-action">{run.pending ? 'Running Blender…' : 'Run Blender analysis'}</button>
           </fieldset>
@@ -149,7 +151,7 @@ export default function BlenderAnalysis({property, propertyBusy, hour, setHour, 
       </div>
       <div>
         {run.report && <><p className="blender-sr-only" role="status">Blender analysis complete.</p><BlenderReport report={run.report} hour={hour} setHour={setHour}/></>}
-        <p className="blender-basis">{detected?'The model fits a gable to the mapped footprint and assumes nearby building heights.':'The model uses a sample gable and neighboring buildings.'} Blender estimates direct-sun shading for one historical day.</p>
+        <p className="blender-basis">{surveyed?'Blender traces direct sunlight from the proposed modules. The nearby buildings use published city-model envelopes.':detected?'The model fits a gable to the mapped footprint and assumes nearby building heights.':'The model uses a sample gable and neighboring buildings.'}</p>
       </div>
     </div>
   </details>;

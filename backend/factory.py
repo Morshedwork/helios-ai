@@ -85,7 +85,7 @@ def stage(root, original, policy, status):
     return state
 
 
-def run_tests(root, factory):
+def run_tests(root, factory, *, suites=("test_policy.py", "test_engine.py", "test_network.py")):
     version = factory["candidate_version"]
     candidate = policy_artifact(root, version).resolve()
     run_id = uuid4().hex
@@ -99,8 +99,7 @@ def run_tests(root, factory):
                HELIOS_TEST_POLICY=str(candidate), NO_COLOR="1")
     args = [sys.executable, "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider",
             "--color=no", "--rootdir", str(PROJECT), "--basetemp", str(run_dir / "tmp"),
-            "--junitxml", str(report_path), str(PROJECT / "backend/test_policy.py"),
-            str(PROJECT / "backend/test_engine.py"), str(PROJECT / "backend/test_network.py")]
+            "--junitxml", str(report_path), *(str(PROJECT / "backend" / name) for name in suites)]
     started = time.perf_counter()
     try:
         result = subprocess.run(args, cwd=PROJECT, env=env, capture_output=True, stdin=subprocess.DEVNULL, text=True,

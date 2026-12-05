@@ -1,13 +1,14 @@
 import React, {useEffect, useRef, useState} from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import {ChevronRight, Crosshair, Globe2, Layers3, MapPin, Minus, Plus, ScanLine} from 'lucide-react';
+import {Box, ChevronRight, Crosshair, Globe2, Layers3, MapPin, Minus, Plus, ScanLine} from 'lucide-react';
 import {
   blueMarbleAsset, blueMarbleCredit, featureQuery, loadPublicFeaturesLayer, mapLayers,
   maxMapLatitude, naturalEarthCredit, osmCredit, publicFeaturesLayer, utcDate,
 } from './mapLayers';
 import './explorer-detection.css';
 import {studyCoordinates as cities} from './study-sites';
+import {workspaceFetch} from './workspace-api';
 
 const surveyAreas = {
   Manila: L.latLngBounds([14.5677, 120.9857], [14.5778, 120.9973]),
@@ -42,6 +43,17 @@ function dataset(name) {
 function setVisible(map, layer, visible) {
   if (visible) map.addLayer(layer);
   else map.removeLayer(layer);
+}
+
+function moveMap(map, {center, zoom, animate, bounds}) {
+  map.stop();
+  if (bounds) {
+    center = bounds.getCenter();
+    zoom = map.getBoundsZoom(bounds, false, map.getSize().multiplyBy(.46));
+  }
+  if (animate && Math.abs(map.getZoom() - zoom) <= 6 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    map.flyTo(center, zoom, {duration: .82});
+  } else map.setView(center, zoom, {animate: false});
 }
 
 function buildSurveyLayers(ways, roads, buildings, paperMap, onDetect) {
@@ -90,7 +102,7 @@ function featureStatus(result, query) {
   }
 }
 
-export default function Explorer({property, onCity, onDetect, issue, busy, showEarth = false, focusRoof = false, fixedSite = false}) {
+export default function Explorer({property, onCity, onDetect, issue, busy, showEarth = false, focusRoof = false, fixedSite = false, expanded = false, viewRequest, mapOverlay}) {
   const {city, coordinates, footprint_id: footprintId, roof_outline: roofOutline} = property;
   const [latitude, longitude] = coordinates;
   const earth = {center: coordinates, zoom: levels[0]};
@@ -107,6 +119,9 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
   const [date, setDate] = useState(() => utcDate(3));
   const [viewport, setViewport] = useState({center: coordinates, zoom: 17});
   const [boundary, setBoundary] = useState(true);
+  const [inspected, setInspected] = useState(false);
+  const [identifying, setIdentifying] = useState(false), [identifyError,setIdentifyError] = useState('');
+  const identification = useRef(null);
   const [ways, setWays] = useState({city: null, error: false});
   const [tileIssue, setTileIssue] = useState('');
   const [featureLayer, setFeatureLayer] = useState(publicFeaturesLayer);
@@ -117,7 +132,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
   const activeFeatureRequest = featureRequest?.query === query ? featureRequest : null;
   const activeFeatureResult = activeFeatureRequest && featureResult?.request === activeFeatureRequest ? featureResult : null;
   const featuresActive = activeFeatureRequest && !['error', 'zoom'].includes(activeFeatureResult?.status);
-  context.current = {city, coordinates, roofOutline, boundary, onCity, onDetect, busy, showEarth, source, fixedSite};
+  context.current = {city, coordinates, roofOutline, boundary, onCity, onDetect, busy, showEarth, source, fixedSite, inspectOutline};
 
   useEffect(() => {
     const initial = showEarth && !fixedSite ? earth : {center: coordinates, zoom: (focusRoof || fixedSite) && detected ? 19 : 17};
@@ -131,11 +146,11 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
       zoomControl: false,
       zoomAnimation: false,
       attributionControl: false,
-      scrollWheelZoom: false,
+      scrollWheelZoom: expanded,
       preferCanvas: true,
     });
     mapRef.current = map;
-    for (const [name, zIndex] of [['offlineWorld', 180], ['earthMosaic', 185], ['offlineRoads', 190], ['localAerial', 195], ['publicFeatures', 390]]) {
+    for (const [name, zIndex] of [['offlineWorld', 180], ['earthMosaic', 185], ['offlineRoads', 190], ['localAerial', 195], ['publicFeatures', 390], ['selectedRoof', 430]]) {
       map.createPane(name).style.zIndex = zIndex;
     }
     map.getPane('publicFeatures').style.pointerEvents = 'none';
@@ -216,7 +231,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
 
     async function load() {
       try {
-        const response = await fetch('/api/map/features?' + activeFeatureRequest.query, {signal: controller.signal});
+        const response = await workspaceFetch('/api/map/features?' + activeFeatureRequest.query, {signal: controller.signal});
         if (response.status === 422) {
           if (!controller.signal.aborted) setFeatureResult({request: activeFeatureRequest, status: 'zoom'});
           return;
@@ -253,7 +268,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
     pendingView.current = null;
     setTileIssue('');
     map.setMaxZoom(layer.maxZoom);
-    if (requested) map.setView(requested.center, requested.zoom);
+    if (requested) moveMap(map, requested);
     setVisible(map, backdrop.current, source !== 'streets');
     setVisible(map, localAerial.current, fixedSite && source === 'gsi');
 
@@ -294,6 +309,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
     const map = mapRef.current;
     const roads = L.layerGroup();
     const outlines = L.layerGroup();
+    if (fixedSite && source === 'gsi') return;
     const update = () => {
       const close = map.getZoom() >= footprintZoom;
       setVisible(map, roads, close);
@@ -314,7 +330,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
       map.removeLayer(roads);
       map.removeLayer(outlines);
     };
-  }, [city, source]);
+  }, [city, source, fixedSite]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -324,17 +340,18 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
     if (outline) {
       const shown = context.current.boundary;
       selectedFootprint.current = L.polygon(outline, {
-        interactive: false, color: '#ffc353', weight: 2.2, opacity: shown ? 1 : 0,
-        fillColor: '#eda72d', fillOpacity: shown ? .37 : 0,
+        pane: 'selectedRoof', interactive: fixedSite, color: '#ffcf54', weight: 3, opacity: shown ? 1 : 0,
+        fillColor: '#ffce45', fillOpacity: shown ? .13 : 0,
       }).addTo(annotation);
+      if (fixedSite) selectedFootprint.current.on('click', event => context.current.inspectOutline([event.latlng.lat,event.latlng.lng]));
     }
     const icon = L.divIcon({
       className: 'site-pin',
       html: '<span class="pin-core"></span><b>' + (detected ? 'Mapped roof' : 'Study site') + '</b>',
       iconSize: [96, 32], iconAnchor: [14, 16],
     });
-    L.marker(point, {icon, title: 'Center on selected site', alt: 'Center on selected site'})
-      .addTo(annotation).on('click', () => map.flyTo(point, 19, {duration: .7}));
+    if (!fixedSite) L.marker(point, {icon, title: 'Center on selected site', alt: 'Center on selected site'})
+      .addTo(annotation).on('click', () => moveMap(map, {center: point, zoom: expanded ? 21 : 19, animate: expanded}));
     const update = () => setVisible(map, annotation, map.getZoom() >= footprintZoom);
     map.on('zoomend', update);
     update();
@@ -354,11 +371,35 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
       map.removeLayer(annotation);
       selectedFootprint.current = null;
     };
-  }, [city, latitude, longitude, footprintId, detected, focusRoof, fixedSite]);
+  }, [city, latitude, longitude, footprintId, detected, focusRoof, fixedSite, expanded]);
 
   useEffect(() => {
-    selectedFootprint.current?.setStyle({opacity: boundary ? 1 : 0, fillOpacity: boundary ? .37 : 0});
+    selectedFootprint.current?.setStyle({opacity: boundary ? 1 : 0, fillOpacity: boundary ? .13 : 0});
   }, [boundary]);
+
+  useEffect(()=>{
+    setInspected(false);setIdentifying(false);setIdentifyError('');
+    return ()=>identification.current?.abort();
+  },[property.id]);
+
+  async function inspectOutline(point=coordinates) {
+    if (!roofOutline?.length) return;
+    identification.current?.abort();
+    const controller=new AbortController();identification.current=controller;
+    setIdentifying(true);setIdentifyError('');setInspected(false);
+    try {
+      const query=new URLSearchParams({city,latitude:String(point[0]),longitude:String(point[1])});
+      const response=await fetch('/api/map/identify-roof?'+query,{signal:controller.signal});
+      if(!response.ok)throw Error(response.status===404?'No mapped roof contains that point. Select the highlighted roof to try again.':'The footprint lookup could not finish. Try again.');
+      const result=await response.json();
+      if(result.site_id!==property.id||!Array.isArray(result.roof_outline)||result.roof_outline.length<3)throw Error('That point belongs to another building. Select the highlighted roof.');
+      if(controller.signal.aborted)return;
+      selectedFootprint.current?.setLatLngs(result.roof_outline);
+      setBoundary(true);setInspected(true);
+      selectSource('gsi', {bounds: L.latLngBounds(result.roof_outline), animate: true});
+    } catch(error) {if(!controller.signal.aborted)setIdentifyError(error.message);}
+    finally{if(!controller.signal.aborted)setIdentifying(false);}
+  }
 
   useEffect(() => {
     if (!showEarth || fixedSite) return;
@@ -372,7 +413,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
   function selectSource(next, view) {
     const map = mapRef.current;
     if (source === next) {
-      if (view) map.setView(view.center, view.zoom, {animate: false});
+      if (view) moveMap(map, view);
       return;
     }
     pendingView.current = view ?? null;
@@ -382,11 +423,18 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
   function fly(index) {
     if (index === 0) selectSource('blueMarble', earth);
     else {
+      const zoom = expanded && index === 4 ? 21 : levels[index];
       const hasCoverage = !layer.bounds || L.latLngBounds(layer.bounds).contains(coordinates);
-      const next = levels[index] > layer.maxZoom || (layer.minZoom && levels[index] < layer.minZoom) || !hasCoverage ? 'streets' : source;
-      selectSource(next, {center: coordinates, zoom: levels[index]});
+      const next = zoom > layer.maxZoom || (layer.minZoom && zoom < layer.minZoom) || !hasCoverage ? 'streets' : source;
+      selectSource(next, {center: coordinates, zoom});
     }
   }
+
+  useEffect(() => {
+    if (!viewRequest) return;
+    if (viewRequest.target === 'earth') selectSource('blueMarble', earth);
+    else selectSource('gsi', {center: coordinates, zoom: viewRequest.target === 'roof' ? 21 : 16, animate: true});
+  }, [viewRequest]);
 
   const zoom = viewport.zoom;
   const waysReady = ways.city === city && !ways.error;
@@ -426,6 +474,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
     </label>}
     <div className="map-frame">
       <div ref={host} className="leaflet-host" aria-label="Interactive Earth map"/>
+      {mapOverlay && zoom >= footprintZoom && mapOverlay}
       {!fixedSite && zoom >= footprintZoom && <button className="map-tag map-detect-button" disabled={!canDetect} onClick={() => {
         const center = mapRef.current.wrapLatLng(mapRef.current.getCenter());
         onDetect({latitude: center.lat, longitude: center.lng});
@@ -438,6 +487,12 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
       </div>
       {detected && zoom >= footprintZoom && <button className={'layer-button ' + (boundary ? 'on' : '')} aria-pressed={boundary} onClick={() => setBoundary(!boundary)}><Layers3 size={13}/>Detected footprint</button>}
     </div>
+    {fixedSite && roofOutline?.length > 0 && <div className="roof-inspection-strip">
+      <div><span className="roof-outline-key" aria-hidden="true"/><span><strong>{property.name}</strong><small>OpenStreetMap outline · {property.footprint_area_m2.toLocaleString('en-US', {maximumFractionDigits: 1})} m²</small></span></div>
+      {inspected ? <a className="gold-action" href="#assessment?stage=roof"><Box size={14}/>Open 3D roof<ChevronRight size={14}/></a>
+        : <button type="button" className="small-outline" disabled={identifying} onClick={()=>inspectOutline()}><ScanLine size={14}/>{identifying?'Checking footprint…':'Inspect mapped outline'}</button>}
+      {identifyError&&<p role="alert" className="map-detection-error">{identifyError}</p>}
+    </div>}
     <div className="map-source-info">
       {(layer.description || tileIssue) && <p>{tileIssue || layer.description}</p>}
       <span className="map-source-credit">{uniqueCredits.map(({name, url}, index) => <React.Fragment key={name}>{index > 0 && ' · '}<a href={url} target="_blank" rel="noreferrer">{name}</a></React.Fragment>)}</span>
@@ -448,7 +503,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
       }}><Layers3 size={14} aria-hidden="true"/>{featureLayer.name}</button>
       <p role="status">{featureStatus(activeFeatureResult, query)}</p>
     </div>
-    <p className="map-detection-hint">{surveyMessage}</p>
+    {!expanded && !fixedSite && <p className="map-detection-hint">{surveyMessage}</p>}
     {issue && <p className="map-detection-error" role="alert">{issue}</p>}
     <div className="map-crumbs">
       {['Earth', property.country, city, property.neighborhood, 'Rooftop'].map((name, index) => <React.Fragment key={index}>

@@ -1,0 +1,50 @@
+.workspace-models {
+  width: min(1300px, 100%);
+  margin-inline: auto;
+  padding: 30px clamp(16px, 3.5vw, 50px) 48px;
+  color: var(--ink);
+}
+
+.wm-heading { margin-bottom: 24px; }
+.wm-back { display: inline-flex; align-items: center; gap: 7px; padding-block: 5px; color: var(--muted); font-size: 12px; }
+.wm-back:hover { color: var(--mint); }
+.wm-heading h1 { margin: 11px 0 6px; font-size: clamp(32px, 5vw, 47px); font-weight: 570; letter-spacing: -.055em; line-height: 1.05; }
+.wm-heading p { color: var(--muted); font-size: 13px; }
+
+.wm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.wm-grid li { min-width: 0; }
+.wm-card { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); overflow: hidden; transition: border-color .18s, box-shadow .18s; }
+.wm-card:hover { border-color: #a9b9a9; box-shadow: 0 7px 23px #203a2910; }
+.wm-card:focus-visible { outline: 2px solid #34674e; outline-offset: 3px; }
+
+.wm-preview { position: relative; height: clamp(170px, 17.5vw, 230px); isolation: isolate; overflow: hidden; background: #e3ece0; }
+.wm-preview::before, .wm-preview::after { position: absolute; inset: 0; z-index: -1; content: ''; pointer-events: none; }
+.wm-preview::before { background-image: linear-gradient(to right, #4d765316 1px, transparent 1px), linear-gradient(to bottom, #4d765316 1px, transparent 1px); background-size: 24px 24px; mask-image: radial-gradient(ellipse, #000, transparent 78%); }
+.wm-preview::after { z-index: -2; background: url('/assets/setagaya-gsi-aerial.jpg') center / cover; opacity: .21; filter: saturate(.5); }
+.wm-preview:has(canvas[data-rendered='true'])::after { background: radial-gradient(ellipse at 50% 70%, #9baf9c 0, transparent 70%); }
+.wm-preview[data-preview='house'] { background: #e9eee2; }
+.wm-preview[data-preview='neighborhood']::after { background-position: center 18%; }
+.wm-preview[data-preview='spacecraft'] { background: #e8eee9; }
+.wm-preview[data-preview='spacecraft']::after { background: radial-gradient(ellipse at 50% 57%, #e6ecdc, #98aba0); }
+.wm-preview canvas { display: block; width: 100%; height: 100%; }
+
+.wm-card-body { display: flex; flex: 1; flex-direction: column; padding: 17px 19px 18px; }
+.wm-source { color: var(--muted); font-size: 11px; }
+.wm-card h2 { margin: 6px 0 8px; font-size: clamp(18px, 2.1vw, 23px); font-weight: 590; letter-spacing: -.035em; line-height: 1.12; }
+.wm-description { flex: 1; min-height: 36px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.wm-open { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 560; color: var(--mint); }
+
+@media (max-width: 795px) {
+  .wm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wm-preview { height: 182px; }
+}
+
+@media (max-width: 535px) {
+  .workspace-models { padding-top: 22px; }
+  .wm-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .wm-preview { height: 170px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wm-card { transition: none; }
+}
