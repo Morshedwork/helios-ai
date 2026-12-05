@@ -264,4 +264,8 @@ export default function MapSurvey({state, mutate}) {
             return assess(property.measurement_date);
           }} onDateChange={date => assess(date)}/>
         {view === '3d' && model && <ModelEvidence model={model} analysis={analysis} components={components}/>}
-        <MissionPanel state={state} siteId={focus.id} busy={calculating} starting={missionStarting} error={missionError} onStart={()
+        <MissionPanel state={state} siteId={focus.id} busy={calculating} starting={missionStarting} error={missionError} onStart={()=>startMission(true)}/>
+      </aside>}
+    </div>
+  </main>;
+}

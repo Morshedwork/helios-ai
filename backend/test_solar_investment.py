@@ -64,6 +64,20 @@ def test_zero_yield_never_recovers_initial_cost():
     assert result["npv_jpy"] < -result["capex_jpy"]
 
 
+def test_repricing_starts_from_the_receipts_archived_assumptions():
+    site = {"city":"Tokyo", "capacity_kw":5.2, "annual_generation_kwh":5980}
+    previous = project_solar_investment(site, {"capex_jpy_per_kw":290000,"grid_jpy_per_kwh":32,"discount_rate":.04})
+    archived = {**site, "baseline_assumptions":previous["assumptions"]}
+    unchanged = project_solar_investment(archived)
+    assert unchanged["overridden_fields"] == []
+    assert unchanged["cashflows"] == previous["cashflows"]
+    scenario = project_solar_investment(archived, {"discount_rate":.07})
+    assert scenario["capex_jpy"] == previous["capex_jpy"]
+    assert scenario["year_one"]["avoided_grid_jpy"] == previous["year_one"]["avoided_grid_jpy"]
+    assert scenario["overridden_fields"] == ["discount_rate"]
+    assert scenario["npv_jpy"] < previous["npv_jpy"]
+
+
 def test_credit_only_electricity_attributable_to_this_home_and_meter():
     site = {"capacity_kw":5.2, "annual_generation_kwh":5980,
             "self_consumption_fraction":12.8571/24.7315,
@@ -76,4 +90,21 @@ def test_credit_only_electricity_attributable_to_this_home_and_meter():
     assert year["unmonetized_kwh"] == pytest.approx(5980 - year["self_consumed_kwh"] - year["exported_kwh"])
     assert year["export_revenue_jpy"] == pytest.approx(year["exported_kwh"]*24)
     assert r["basis"]["export"] == site["export_basis"]
-    closed = project_solar_inve
+    closed = project_solar_investment(site, {"exportable_surplus_fraction":0})
+    assert closed["year_one"]["export_revenue_jpy"] == 0
+    assert closed["year_one"]["unmonetized_kwh"] == pytest.approx(5980-year["self_consumed_kwh"])
+
+
+@pytest.mark.parametrize("site", [{}, {"capacity_kw": 0}, {"capacity_kw": 10},
+                                  {"capacity_kw": 5, "city": "Manila"}, {"capacity_kw": 5, "country_code": "US"}])
+def test_abstains_for_unsupported_tariff_or_missing_capacity(site):
+    result = project_solar_investment(site)
+    assert result["available"] is False and result["reason"]
+
+
+@pytest.mark.parametrize("assumptions", [{"capex_jpy_per_kw": 0}, {"grid_jpy_per_kwh": -1},
+                                          {"self_consumption_fraction": 1.1}, {"discount_rate": True},
+                                          {"discount_rate": float("nan")}, {"unknown": 4}])
+def test_invalid_user_scenarios_are_rejected(assumptions):
+    with pytest.raises(ValueError):
+        project_solar_investment({"capacity_kw": 5}, assumptions)

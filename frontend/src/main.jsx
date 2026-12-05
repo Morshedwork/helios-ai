@@ -115,12 +115,22 @@ function App(){
   const followId=watchingFactory?factoryParams.get('follow'):null;
   const reportId=watchingFactory?factoryParams.get('report'):null;
   useEffect(()=>{
-    if(followId&&state?.run.id===followId&&state.run.status==='completed'){
+    if(followId&&state?.run.id===followId&&['completed','failed'].includes(state.run.status)){
       location.replace('#factory?report='+encodeURIComponent(followId));
     }
   },[followId,state?.run.id,state?.run.status]);
   useEffect(()=>{
-    if(!running&&!watchingFactory)return;
+    if(!followId||!state?.run.id||state.run.id===followId)return;
+    const abort=new AbortController();
+    workspaceFetch('/api/agents/runs/'+encodeURIComponent(followId)+'/report',{signal:abort.signal})
+      .then(response=>response.ok?response.json():null)
+      .then(saved=>{
+        if(!abort.signal.aborted&&saved?.run?.id===followId)location.replace('#factory?report='+encodeURIComponent(followId));
+      }).catch(()=>{});
+    return ()=>abort.abort();
+  },[followId,state?.run.id]);
+  useEffect(()=>{
+    if(!running&&(!watchingFactory||reportId))return;
     let stopped=false, tick;
     async function poll(){
       const snapshot=latestState.current;
@@ -138,7 +148,7 @@ function App(){
     }
     tick=setTimeout(poll,200);
     return()=>{stopped=true;clearTimeout(tick);};
-  },[running,watchingFactory,refresh]);
+  },[running,watchingFactory,reportId,refresh]);
   function navigate(key,{replace=false}={}){
     const entryKey=key.split('?')[0];
     const hash=screens[key]?.hash??(Object.hasOwn(routes,entryKey)?key:null);
@@ -238,4 +248,7 @@ function App(){
   </Suspense>
   {entry!=='map'&&<footer className="app-footer"><span><SunMark/>Helios <b>/</b> Energy OS</span><span>Local simulation workspace</span></footer>}
   {toastView}
-  {about&&<dialog ref={aboutRef} className="market-dialog info-dialog" onCancel={()=>setAbout(false)}><div className="dialog-head"><h2>Helios workspace</h2><button onClick={()=>setAbout(false)} aria-label="Close workspace
+  {about&&<dialog ref={aboutRef} className="market-dialog info-dialog" onCancel={()=>setAbout(false)}><div className="dialog-head"><h2>Helios workspace</h2><button onClick={()=>setAbout(false)} aria-label="Close workspace information"><X size={18}/></button></div><p>This local Energy OS models distributed solar generation, household demand, storage, and flexible GPU jobs.</p><dl className="data-rows"><div><dt>Agent mode</dt><dd>{state?.mode||'Connecting'}</dd></div><div><dt>Infrastructure</dt><dd>Simulated</dd></div><div><dt>Selected market</dt><dd>{state?.property?.city||'—'}</dd></div><div><dt>Solar resource</dt><dd>{state?.property?.source||'—'}</dd></div></dl></dialog>}
+  </>;
+}
+createRoot(document.getElementById('root')).render(<App/>);

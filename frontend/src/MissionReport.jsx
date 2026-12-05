@@ -88,7 +88,7 @@ function CashflowTable({series}) {
 function financialInputs(assumptions={}) {
   return Object.fromEntries(editorFields.map(f=>[f.key,finite(assumptions[f.key])?String(Number((assumptions[f.key]*(f.rate?100:1)).toFixed(6))):'']));
 }
-function Assumptions({investment,runId,onScenario,onReset,custom}) {
+function Assumptions({investment,baseline,runId,onScenario,onReset,custom}) {
   const {assumptions:a={},basis={}}=investment;
   const [draft,setDraft]=useState(()=>financialInputs(a)),[busy,setBusy]=useState(false),[issue,setIssue]=useState('');
   const pending=useRef(null);
@@ -97,12 +97,17 @@ function Assumptions({investment,runId,onScenario,onReset,custom}) {
   async function recalculate(e){
     e.preventDefault();
     if(busy||!runId)return;
-    const values={};
+    const values={},saved=financialInputs(baseline.assumptions),shown=financialInputs(a);
     for(const f of editorFields){
       const n=Number(draft[f.key]);
       if(String(draft[f.key]).trim()===''||!finite(n)||n<f.min||(f.max!=null&&n>f.max)){setIssue('Enter a valid '+f.label.toLowerCase()+'.');return;}
-      values[f.key]=f.rate?n/100:n;
+      if(n!==Number(saved[f.key])){
+        // Reuse the full-precision prior override when its displayed value is untouched.
+        const existing=investment.overridden_fields?.includes(f.key)&&n===Number(shown[f.key]);
+        values[f.key]=existing?a[f.key]:f.rate?n/100:n;
+      }
     }
+    if(!Object.keys(values).length){setIssue('');onReset();return;}
     const controller=new AbortController();pending.current?.abort();pending.current=controller;setIssue('');setBusy(true);
     try{
       const res=await workspaceFetch('/api/agents/runs/'+encodeURIComponent(runId)+'/report/scenario',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values),signal:controller.signal});
@@ -153,4 +158,128 @@ function Investment({original,runId}) {
     <div className="mr-investment-grid"><CashflowChart series={series}/><div className="mr-year-one"><h3>Year-one operating estimate</h3>
       <Readings rows={[['Generated electricity',quantity(first.generation_kwh,'kWh',0)],['Used on site',quantity(first.self_consumed_kwh,'kWh',0)],['Exported to grid',quantity(first.exported_kwh,'kWh',0)],
         ...(first.unmonetized_kwh>0?[['Unmonetized energy',quantity(first.unmonetized_kwh,'kWh',0)]]:[]),['Avoided grid purchases',yen(first.avoided_grid_jpy)],['Export revenue',yen(first.export_revenue_jpy)],['Maintenance expense',yen(first.maintenance_jpy)]]}/>
-      <div className="mr-net"><span>Net cash flow</span><strong>{yen(first.net_cashflow_jpy)}</s
+      <div className="mr-net"><span>Net cash flow</span><strong>{yen(first.net_cashflow_jpy)}</strong></div></div></div>
+    <p className="mr-projection-note">This project estimate values electricity used on site at the avoided purchase price and electricity exported at the applicable export rate. Year zero includes installation spending.</p>
+    <CashflowTable series={series}/>
+    <Assumptions investment={investment} baseline={original} runId={runId} custom={Boolean(custom)} onScenario={setCustom} onReset={()=>setCustom(null)}/>
+  </section>;
+}
+
+function RooftopFindings({report}) {
+  const {site={},solar={},dispatch={}}=report;
+  const roof=data(solar.blender),cases=data(dispatch.physical),audit=data(dispatch.audit),fit=site.roof_fit;
+  const geometry=text(site.geometry_basis)||text(site.geometry_source)||text(roof?.geometry_source);
+  return <section className="mr-section" aria-labelledby="mr-solar-title">
+    <div className="mr-section-heading"><div><p className="mr-eyebrow">Site evidence</p><h2 id="mr-solar-title">Rooftop and energy dispatch</h2></div>
+      {solar.measurement_date&&<span className="mr-date">Study day <b>{solar.measurement_date}</b></span>}</div>
+    <div className="mr-operations-grid"><div><h3>Resource and proposed installation</h3>
+      <Readings rows={[
+        ['Mapped footprint',quantity(site.footprint_area_m2,'m²')],['Proposed modules',num(solar.panel_count??site.panel_count,0)],
+        ['Proposed DC capacity',quantity(solar.capacity_kw??site.capacity_kw,'kWp',2)],['Annual generation estimate',quantity(solar.annual_estimate_kwh,'kWh',0)],
+        ...(fit?[['Fitted roof planes',num(fit.facet_count,0)],['Survey roof returns',num(fit.roof_returns,0)]]:[])]}/>
+      {geometry&&<p className="mr-note">{geometry}</p>}
+      {text(solar.annual_source)&&<p className="mr-note">{solar.annual_source}</p>}
+      {validLink(solar.source_url)&&<a className="mr-link" href={solar.source_url} target="_blank" rel="noreferrer">{text(solar.source_name)||'Solar resource source'} <ArrowUpRight size={12}/></a>}
+    </div><div><h3>Study-day shade model</h3>
+      {roof?<><Readings rows={[
+        ['Regional profile',quantity(roof.regional_kwh,'kWh',2)],['Modeled rooftop output',quantity(roof.modeled_kwh,'kWh',2)],
+        ['Modeled loss to shade',quantity(roof.shade_loss_kwh,'kWh',2)],['Share lost to shade',pct(roof.shade_loss_pct)],
+        ...(finite(roof.obstruction_count)?[['Modeled obstructions',num(roof.obstruction_count,0)]]:[])]}/>
+        <p className="mr-note">Blender rooftop simulation{dispatch.physics_event_id!=null?' · Event #'+dispatch.physics_event_id:''}. Generation is estimated for the study day.</p></>:
+        <p className="mr-note">This run has no verified Blender shade result. {finite(solar.site_daily_estimate_kwh)?'The saved site estimate is '+quantity(solar.site_daily_estimate_kwh,'kWh',2)+'.':''}</p>}
+    </div></div>
+    {cases?.regional&&cases?.modeled&&<><h3 className="mr-subhead">Simulated rooftop dispatch</h3>
+      <div className="mr-table-scroll" tabIndex={0} role="region" aria-label="Study-day dispatch comparison"><table>
+        <thead><tr><th scope="col">24-hour profile</th><th scope="col">Generation</th><th scope="col">Used directly</th><th scope="col">Grid import</th><th scope="col">Grid export</th><th scope="col">Curtailed</th></tr></thead>
+        <tbody>{[['Regional resource',cases.regional],['Modeled rooftop',cases.modeled]].map(([name,c])=><tr key={name}><th scope="row">{name}</th>{['generation','direct','grid_import','grid_export','curtailed'].map(k=><td key={k}>{quantity(c[k],'kWh',2)}</td>)}</tr>)}</tbody>
+      </table></div>
+      {typeof audit?.passed==='boolean'&&<p className="mr-note">{audit.passed?'The independent dispatch audit passed.':'The independent dispatch audit reported a failure.'}{dispatch.audit_event_id!=null?' Event #'+dispatch.audit_event_id+'.':''}</p>}
+    </>}
+  </section>;
+}
+
+function ComputeFindings({compute={}}) {
+  const schedule=data(compute.schedule)||{},grid=data(compute.grid)||{},record=data(compute.scenarios);
+  const cases=Array.isArray(record)?record:Array.isArray(record?.cases)?record.cases:[];
+  if(!cases.length&&!finite(schedule.completed_gpu_hours)&&!finite(grid.peak_import_kw))return null;
+  return <section className="mr-section" aria-labelledby="mr-compute-title">
+    <div className="mr-section-heading"><div><p className="mr-eyebrow">Simulated neighborhood</p><h2 id="mr-compute-title">Computing and grid capacity</h2></div></div>
+    <div className="mr-schedule-metrics">
+      <div><span>Scheduled GPU work</span><b>{quantity(schedule.completed_gpu_hours,'GPU·h')}</b></div>
+      <div><span>Renewable compute share</span><b>{pct(schedule.renewable_compute_pct)}</b></div>
+      <div><span>Peak grid import</span><b>{quantity(grid.peak_import_kw,'kW')}</b></div>
+    </div>
+    {cases.length>0&&<div className="mr-table-scroll" tabIndex={0} role="region" aria-label="Simulated compute scenarios"><table>
+      <thead><tr>{['Dispatch scenario','Roof yield','GPU work','Renewable share','Peak import','Constraints'].map(k=><th key={k} scope="col">{k}</th>)}</tr></thead>
+      <tbody>{cases.map((c,i)=><tr key={i}><th scope="row">{c.label||'Scenario '+(i+1)}</th>
+        <td>{quantity(c.selected_roof_kwh,'kWh',2)}</td><td>{quantity(c.gpu_hours,'GPU·h',1)}</td><td>{pct(c.gpu_renewable_pct)}</td>
+        <td>{quantity(c.peak_import_kw,'kW',2)}</td><td>{typeof c.feasible==='boolean'?(c.feasible?'Met':'Shortfall'):'—'}</td></tr>)}</tbody>
+    </table></div>}
+    <p className="mr-note">Compute and feeder figures describe the neighborhood dispatch simulation. The owner’s cash-flow projection includes household electricity savings and export income.</p>
+  </section>;
+}
+
+
+function Verification({report}) {
+  const run=report.run||{},events=(report.events||[]).filter(e=>e.run_id===run.id);
+  const checks=events.filter(e=>toolsForVerification.has(e.tool));
+  const fails=checks.filter(e=>e.tool==='pytest'&&e.status==='failed');
+  const repairs=checks.filter(e=>e.tool==='apply_validated_policy_template'&&e.status==='completed');
+  const passed=checks.filter(e=>e.tool==='pytest'&&e.output?.exit_code===0).at(-1);
+  const deployed=text(report.verification?.deployed_version);
+  function eventDetails(e){
+    if(e.tool==='pytest'){
+      const tests=e.output||{},failures=Array.isArray(tests.failures)?tests.failures:[];
+      return <>{finite(tests.passed_count)&&finite(tests.test_count)&&<p>{tests.passed_count} of {tests.test_count} checks passed.</p>}
+        {failures.slice(0,3).map((f,i)=><p key={i}><code>{typeof f==='string'?f:text(f.test)||text(f.name)||'Failed check'}</code>{finite(f.expected)&&finite(f.actual)?' · Expected '+f.expected+', observed '+f.actual+'.':''}</p>)}</>;
+    }
+    if(e.tool==='apply_validated_policy_template')return <><p>{e.decision}</p>{e.output?.version&&<small>Repaired candidate <code>{e.output.version}</code></small>}</>;
+    return e.decision?<p>{e.decision}</p>:null;
+  }
+  return <section className="mr-section" aria-labelledby="mr-qa-title">
+    <div className="mr-section-heading"><div><p className="mr-eyebrow">Agent receipts</p><h2 id="mr-qa-title">Policy verification and release</h2></div>
+      {deployed&&<span className="mr-date">Deployed candidate <b>{deployed}</b></span>}</div>
+    <p className="mr-qa-summary">{repairs.length>0&&fails.length>0?
+      'The first failed checks blocked release. The repair agent revised the candidate'+(passed&&passed.id>repairs.at(-1).id?', then independent tests passed.':'.'):
+      passed?'Independent policy checks passed for this run.':run.error||run.decision||'Review the recorded operations below.'}</p>
+    {checks.length>0?<ol className="mr-ledger">{checks.map(e=><li key={e.id} data-error={e.status==='failed'}>
+      <div className="mr-ledger-id">#{e.id}<small>{e.status==='failed'?'Failed':e.status==='completed'?'Recorded':e.status}</small></div>
+      <div><span>{e.agent}</span><h3>{e.task}</h3>{eventDetails(e)}</div><code className="mr-tool">{e.tool}</code>
+    </li>)}</ol>:<p className="mr-note">No policy test or release receipt is present in the saved event record.</p>}
+    {events.length>0&&<details className="mr-disclosure mr-event-list"><summary>Full agent event ledger <span>{events.length} receipts</span></summary>
+      <div className="mr-table-scroll" tabIndex={0} role="region" aria-label="All agent receipts for this run"><table><thead><tr><th scope="col">Event</th><th scope="col">Agent</th><th scope="col">Recorded task</th><th scope="col">Status</th></tr></thead>
+        <tbody>{events.map(e=><tr key={e.id}><th scope="row">#{e.id}</th><td>{e.agent}</td><td>{e.task}</td><td>{e.status}</td></tr>)}</tbody></table></div>
+    </details>}
+  </section>;
+}
+
+export default function MissionReport({report,onBack}) {
+  const root=useRef(null);
+  useEffect(()=>{
+    if(!report)return;
+    let changed=[];
+    const before=()=>{changed=[...root.current.querySelectorAll('.mr-annual:not([open]),.mr-assumptions:not([open])')];for(const el of changed)el.open=true;};
+    const after=()=>{for(const el of changed)el.open=false;changed=[];};
+    window.addEventListener('beforeprint',before);window.addEventListener('afterprint',after);
+    return ()=>{window.removeEventListener('beforeprint',before);window.removeEventListener('afterprint',after);};
+  },[report]);
+  if(!report)return null;
+  const run=report.run||{},site=report.site||run.site||{},done=run.status==='completed';
+  const place=[...new Set([site.neighborhood,site.city,site.country].filter(text))].join(', ');
+  const coordinates=Array.isArray(site.coordinates)&&site.coordinates.length>=2&&site.coordinates.slice(0,2).every(finite)?site.coordinates.slice(0,2).map(v=>v.toFixed(5)).join(', '):null;
+  return <main className="mission-report" ref={root} aria-label="Mission report" data-run={run.id} data-site={site.id}>
+    <div className="mr-toolbar"><button className="mr-back" type="button" onClick={onBack}><ArrowLeft size={15}/> Agent Factory</button>
+      <button type="button" className="mr-print" onClick={()=>window.print()}><Download size={14}/> Print report</button></div>
+    <article className="mr-sheet">
+      <header className="mr-hero"><div className="mr-masthead"><span>Mission report</span><span className="mr-run-outcome" data-success={done}>{done?<Check size={14}/>:<CircleAlert size={14}/>} {done?'Mission complete':run.status==='failed'?'Mission stopped':'Recorded mission'}</span></div>
+        <h1>{site.name||'Rooftop analysis'}</h1>
+        <div className="mr-location">{place&&<span><MapPin size={14}/>{place}</span>}{coordinates&&<span>{coordinates}</span>}</div>
+        {(run.objective||run.error||run.decision)&&<p className="mr-objective">{run.error||run.decision||run.objective}</p>}
+        <div className="mr-run-id"><span>Finished <b>{when(run.finished_at)}</b></span>{run.id&&<span>Run <code>{run.id}</code></span>}</div>
+      </header>
+      <Investment key={run.id} original={report.investment} runId={run.id}/>
+      <RooftopFindings report={report}/><ComputeFindings compute={report.compute}/><Verification report={report}/>
+    </article>
+  </main>;
+}
+

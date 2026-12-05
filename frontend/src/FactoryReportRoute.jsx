@@ -1,6 +1,7 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react';
 import {ArrowLeft,ArrowUpRight,FileText} from 'lucide-react';
 import {workspaceFetch} from './workspace-api';
+import './operations.css';
 
 const MissionReport=lazy(()=>import('./MissionReport'));
 const reportHref=id=>'#factory?report='+encodeURIComponent(id);
@@ -28,7 +29,7 @@ export default function FactoryReportRoute({runId}){
     return()=>abort.abort();
   },[runId,history,attempt]);
   const loaded=resource?.runId===runId?resource:null;
-  const back=()=>{location.hash='factory?site=setagaya';};
+  const back=()=>{location.hash='factory';};
   if(loaded?.data&&!history){
     return <Suspense fallback={<main className="ops"><p role="status">Opening the mission analysis…</p></main>}>
       <MissionReport key={runId} report={loaded.data} onBack={back}/>
@@ -40,7 +41,7 @@ export default function FactoryReportRoute({runId}){
     {!loaded?<p role="status">Loading {history?'saved missions':'the recorded result'}…</p>:
       loaded.error?<section role="alert"><p>{loaded.error}</p><button className="small-outline" onClick={()=>{setResource(null);setAttempt(i=>i+1);}}>Try again</button></section>:
       loaded.data.reports?.length?<ul className="report-history">{loaded.data.reports.map(r=><li key={r.run_id}>
-        <a href={reportHref(r.run_id)}><FileText size={18}/><span><strong>{r.site_name||'Site mission'}</strong><small>{dateLabel(r.completed_at)}</small></span><ArrowUpRight size={16}/></a>
+        <a href={reportHref(r.run_id)}><FileText size={18}/><span><strong>{r.site_name||'Site mission'}</strong><small>{dateLabel(r.completed_at)} · {r.status}</small></span><ArrowUpRight size={16}/></a>
       </li>)}</ul>:<p>Completed site missions appear here. Start a mission in Agent Factory to generate a report.</p>}
   </main>;
 }

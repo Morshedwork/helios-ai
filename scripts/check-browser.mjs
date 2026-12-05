@@ -770,4 +770,16 @@ try{
   await context.close();context=null;
   results.finished=new Date().toISOString();await fs.writeFile(path.join(out,'verification.json'),JSON.stringify(results,null,2)+'\n');
 }catch(error){
-  if(page)await page.screenshot({path:path.join(run,'failure.png'),timeout:8000}).catch(()=>{}
+  if(page)await page.screenshot({path:path.join(run,'failure.png'),timeout:8000}).catch(()=>{});
+  console.error('Browser evidence:',run);throw error;
+}finally{
+  await context?.close().catch(()=>{});
+  if(fixture?.proc.exitCode===null){
+    const closed=new Promise(resolve=>fixture.proc.once('exit',resolve));
+    await fs.writeFile(fixture.stopFile,'');
+    await Promise.race([closed,sleep(4000)]);
+    if(fixture.proc.exitCode===null)fixture.proc.kill();
+  }
+}
+}
+await verify();

@@ -314,4 +314,9 @@ export default function HackathonMission({onScene,onClose,brand,onExplore,openin
         <button disabled={!index} onClick={()=>seek(index-1)} aria-label="Previous mission chapter"><ChevronLeft size={17}/></button>
         {seconds>=120||warnings?<button onClick={start} disabled={starting}><RotateCcw size={15}/>Replay</button>
           :<button onClick={()=>setPaused(!paused)}>{paused?<Play size={15}/>:<Pause size={15}/>} {paused?'Resume':'Pause'}</button>}
-        <button disabled={inde
+        <button disabled={index>=5||!canSeek(index+1)} onClick={()=>seek(index+1)} aria-label="Next mission chapter"><ChevronRight size={17}/></button>
+        <progress max="120" value={seconds} aria-label="Mission playback progress"/><time>{clock(seconds)} / 2:00</time>
+      </div>
+    </footer>
+  </div>;
+}

@@ -39,6 +39,12 @@ SOURCES = (
 )
 
 
+def _assumption(key, value):
+    fractions = {"self_consumption_fraction", "exportable_surplus_fraction", "discount_rate", "degradation_fraction"}
+    upper = 1 if key in fractions else 8760 if key == "annual_specific_yield_kwh_per_kw" else 1e9
+    return number(value, key, 0, upper)
+
+
 def project_solar_investment(snapshot, overrides=None):
     """Use the report's site-level investment_basis. Scenario overrides never mutate it."""
     summary = {"available": False, "currency": "JPY", "horizon_years": HORIZON}
@@ -61,7 +67,13 @@ def project_solar_investment(snapshot, overrides=None):
         raise ValueError("Unknown investment assumption: " + ", ".join(sorted(unknown)))
 
     assumptions = DEFAULTS.copy()
-    generation_basis = "Tokyo household energy handbook benchmark of 1,000 kWh per installed kW per year."
+    captured = basis.get("baseline_assumptions") or {}
+    if not isinstance(captured, Mapping):
+        raise ValueError("Archived investment assumptions must be an object.")
+    assumptions.update({key:_assumption(key, captured[key]) for key in DEFAULTS if key in captured})
+    generation_basis = "Annual specific-yield assumption from the residential planning scenario."
+    if assumptions["annual_specific_yield_kwh_per_kw"] == 1000:
+        generation_basis = "Tokyo household energy handbook benchmark of 1,000 kWh per installed kW per year."
     annual = basis.get("annual_generation_kwh")
     if annual is not None:
         assumptions["annual_specific_yield_kwh_per_kw"] = number(annual, "annual_generation_kwh") / capacity
@@ -82,10 +94,8 @@ def project_solar_investment(snapshot, overrides=None):
         export_basis = basis.get("export_basis") or "Proportion of residual energy exported in the selected property's dispatch."
     if "exportable_surplus_fraction" in overrides:
         export_basis = "Operator assumption for the share of residual solar generation sold to the grid."
-    fractions = {"self_consumption_fraction", "exportable_surplus_fraction", "discount_rate", "degradation_fraction"}
     for key, value in overrides.items():
-        upper = 1 if key in fractions else 8760 if key == "annual_specific_yield_kwh_per_kw" else 1e9
-        assumptions[key] = number(value, key, 0, upper)
+        assumptions[key] = _assumption(key, value)
     if assumptions["capex_jpy_per_kw"] <= 0:
         raise ValueError("capex_jpy_per_kw must be positive.")
 
@@ -132,4 +142,12 @@ def project_solar_investment(snapshot, overrides=None):
         "year_one": cashflows[1].copy(), "simple_payback_years": payback, "roi_pct": 100 * cumulative / capex,
         "total_net_profit_jpy": cumulative, "npv_jpy": npv, "cashflows": cashflows, "assumptions": assumptions,
         "basis": {
-            "generatio
+            "generation": generation_basis, "self_consumption": use_basis, "export": export_basis,
+            "ownership": "Owner-occupied home with a cash-funded solar-only installation. Savings and export revenue accrue to the household.",
+            "tariff": "Scenario assumes FY2026 residential FIT eligibility. The post-FIT export contract renews annually.",
+            "valuation": "Flat JPY prices and O&M, year-end receipts, straight-line interpolation of cumulative payback. The 3% default discount is a scenario assumption.",
+            "exclusions": "Project cash flows exclude subsidies, financing, taxes, fixed connection charges, resale value and battery or GPU revenue.",
+        },
+        "overridden_fields": sorted(overrides),
+        "sources": [{"name": name, "url": url, "applies_to": purpose} for name, url, purpose in SOURCES],
+    }

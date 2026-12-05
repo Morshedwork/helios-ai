@@ -42,4 +42,6 @@ export default function BlockInspector({info,selected,sunlight,actions,hour,onHo
       <div className="block-mission-links"><a href="#factory?site=setagaya">Open Agent Factory</a><button onClick={onOpenHouse}>Inspect solar array</button></div>
       {['completed','failed'].includes(run?.status)&&run.site?.id===siteId&&<a className="block-latest-report" href={'#factory?report='+encodeURIComponent(run.id)}>View last mission report <ArrowUpRight size={13}/></a>}
       {missionError&&<p role="alert">{missionError}</p>}
-      <p className="block-source-note">The site mission uses the 13 proposed panels at Setagaya House. Neighborhood facade details are illustrative.</p></sect
+      <p className="block-source-note">The site mission uses the 13 proposed panels at Setagaya House. Neighborhood facade details are illustrative.</p></section>
+  </aside>;
+}

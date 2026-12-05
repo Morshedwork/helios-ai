@@ -183,7 +183,7 @@ export function Factory({state,mutate,refresh,notify,navigate}){
       <div><h1>Agent Factory</h1><p>Pick a roof and see how Helios makes and checks an energy plan.</p></div>
       <a className="small-outline" href="#factory?report=history"><FileCheck2 size={14}/>Mission reports</a>
     </header>
-    {state.run.status==='completed'&&state.run.site?.id&&state.run.id&&<section className="factory-report-ready" aria-label="Completed site mission">
+    {['completed','failed'].includes(state.run.status)&&state.run.site?.id&&state.run.id&&<section className="factory-report-ready" aria-label="Site mission result">
       <div><FileCheck2 size={19}/><span><strong>{state.run.site.name||'Site mission'} report</strong><small>Energy analysis, verification and investment return</small></span></div>
       <a className="gold-action" href={'#factory?report='+encodeURIComponent(state.run.id)}>Read report <ArrowRight size={15}/></a>
     </section>}

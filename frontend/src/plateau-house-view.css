@@ -98,3 +98,4 @@
   .site-callout strong {font-size:11px;}
   .site-callout span {font-size:9px;}
 }
+.block-latest-report {display:inline-flex;align-items:center;gap:5px;margin-top:12px;color:#375945;font-size:12px;text-decoration:underline;text-underline-offset:3px;}

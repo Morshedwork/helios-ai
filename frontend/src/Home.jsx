@@ -303,7 +303,16 @@ export default function Home({onExplore,onDemo,demoPending,session,state,navigat
       {surfaceReady&&<div className="flight-ground-layer" aria-hidden={chapter<3} inert={chapter<3?'':undefined}><Suspense fallback={null}><FlightStage progressRef={progress} state={visualState} paused={paused||missionScene?.paused} inspection={missionScene?.inspection} cinematic={missionOpen} onReady={()=>setGroundReady(true)}/></Suspense></div>}
       {!missionOpen&&<>
       <HomeNavigation brand={<HeliosSymbol/>} links={navigation} onHome={()=>travel(0)} onDemo={onDemo} demoPending={demoPending} session={session}/>
-      <div className="home-copy" aria-hidden={chapter>0} inert={chapter>0?'':undefined}><h1><span>Discover energy from space.</span>Optimize it on Earth.</h1><p>An autonomous energy operating system for rooftop solar, battery storage, and AI computing.</p><div className="home-cta home-mission-cta"><button className="home-launch" onClick={launchMission}>Launch Autonomous Mission <ArrowUpRight size={15}/></button><div><button className="home-inspect" onClick={onExplore}>Explore in 3D <ArrowUpRight size={15}/></button></div></div></div>
+      <div className="home-copy" aria-hidden={chapter>0} inert={chapter>0?'':undefined}>
+        <h1><span>Building the energy infrastructure</span>{' '}for the intelligence era.</h1>
+        <p>An autonomous energy operating system for rooftop solar, battery storage, and AI computing.</p>
+        <div className="home-cta home-mission-cta">
+          <button className="home-launch" onClick={launchMission}>Launch Autonomous Mission <ArrowUpRight size={15}/></button>
+          <div><button className="home-inspect" onClick={onExplore} disabled={demoPending}>
+            {demoPending?'Opening survey…':'Explore in 3D'} <ArrowUpRight size={15} aria-hidden="true"/>
+          </button></div>
+        </div>
+      </div>
       {article&&<section className="flight-editorial" key={chapter} aria-label={article.label}>
         <span className="flight-section-label"><i/>{article.label}</span><h2>{article.title}</h2><p>{article.body}</p>
         <dl><dt>{article.measure[0]}</dt><dd>{article.measure[1]}</dd></dl>
@@ -314,7 +323,10 @@ export default function Home({onExplore,onDemo,demoPending,session,state,navigat
       {chapter>0&&<div className="flight-nav-wrap"><div className="flight-nav-line" aria-hidden="true"><i/></div><nav aria-label="Flight chapters" className="flight-nav">{chapterNames.map((name,i)=><button aria-label={'Fly to '+name.toLowerCase()} title={name} key={name} aria-current={i===chapter?'step':undefined} onClick={()=>travel(i)}><i/><span>{name}</span></button>)}</nav></div>}
       <button type="button" className="home-motion flight-motion" onClick={()=>setPaused(current=>!current)} aria-label={paused?'Play orbital animation':'Pause orbital animation'} title={paused?'Play orbital animation':'Pause orbital animation'}>{paused?<Play size={12}/>:<Pause size={12}/>}</button>
       </>}
-      {missionOpen&&<Suspense fallback={<div className="hackathon-loading" role="status">Loading the autonomous mission…</div>}><HackathonMission onScene={missionUpdate} onClose={closeMission} brand={<HeliosSymbol/>}/></Suspense>}
+      {missionOpen&&<Suspense fallback={<div className="hackathon-loading" role="status">Loading the autonomous mission…</div>}>
+        <HackathonMission onScene={missionUpdate} onClose={closeMission} brand={<HeliosSymbol/>}
+          onExplore={onExplore} openingSurvey={demoPending}/>
+      </Suspense>}
     </div>
   </main>;
 }

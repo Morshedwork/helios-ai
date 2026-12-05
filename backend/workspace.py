@@ -477,7 +477,8 @@ class Workspace:
             self.event("energy", "Compare rooftop dispatch scenarios", "simulate_rooftop_physics_dispatch", inputs,
                        {"error": str(error)}, "The rooftop dispatch comparison could not be calculated.", start, "failed")
             raise
-        metrics = ("generation", "direct", "battery_to_house", "grid_import", "grid_export", "curtailed",
+        metrics = ("generation", "direct", "battery_to_house", "solar_to_grid", "battery_to_grid", "battery_loss",
+                   "grid_import", "grid_export", "curtailed",
                    "unmet", "cost", "feasible", "violations")
         comparison = {name: {"strategy": model["optimized"]["strategy"],
                              **{key: model["optimized"]["summary"][key] for key in metrics}}
