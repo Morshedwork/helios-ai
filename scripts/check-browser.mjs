@@ -237,7 +237,12 @@ async function verifyEarthMap(){
 }
 async function verify(){
 try{
-  for(let i=0;i<120;i++){try{if((await fetch(origin+'/api/health')).ok)break;}catch{}if(proc.exitCode!==null)throw Error(serverLog);if(i===119)throw Error('Service failed to start. '+serverLog);await sleep(300);}
+  const startupDeadline=Date.now()+150000;
+  while(true){
+    try{if((await fetch(origin+'/api/health',{signal:AbortSignal.timeout(4000)})).ok)break;}catch{}
+    if(proc.exitCode!==null||Date.now()>startupDeadline)throw Error('Service failed to start. '+serverLog);
+    await sleep(300);
+  }
   let precomputedTrace;
   if(blender){
     // Capture the costly cold trace before encoding video. The UI uses the same
@@ -268,7 +273,7 @@ try{
     await waitState(state=>state.property.city==='Tokyo');
     const detect=page.getByRole('button',{name:'Detect nearest rooftop',exact:true});
     await detect.click();
-    const selected=await waitState(state=>state.property.footprint_id!=null);
+    const selected=await waitState(state=>state.analyzed&&state.property.footprint_id!=null);
     await page.getByRole('button',{name:/^(Detected|Mapped) footprint$/}).waitFor();
     await page.getByRole('button',{name:'Zoom in',exact:true}).click();
     await page.screenshot({path:path.join(run,'mission-map.png')});
