@@ -207,7 +207,8 @@ def test_autonomous_failure_repair_and_deployment(api, tmp_path):
     run = mutate(api, "/api/agents/run", {"objective": "Schedule GPU jobs for available regional solar and repair the defective policy.",
                                          "planning": "deterministic", "mission": True, "site_id": site["id"]})["run"]
     assert run["phase"] == "site" and run["site"]["coordinates"] == site["coordinates"]
-    for _ in range(400):
+    deadline = time.monotonic() + 70
+    while time.monotonic() < deadline:
         result = api.get("/api/agents/events").json()
         if result["run"]["status"] != "running":
             break

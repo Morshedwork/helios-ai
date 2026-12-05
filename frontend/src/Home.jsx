@@ -36,7 +36,7 @@ function HalftoneSpace({paused,progressRef,property}){
       const progress=progressRef.current;
       if(progress>.075&&!textureRequested){
         textureRequested=true;
-        createGlobeSurface(w<740?312:420).then(draw=>{if(!closed){surface=draw;dirty=true;el.dataset.surface='nasa-blue-marble';}}).catch(()=>{});
+        createGlobeSurface(w<740?340:544).then(draw=>{if(!closed){surface=draw;dirty=true;el.dataset.surface='nasa-blue-marble';}}).catch(()=>{});
       }
       if(progress>.525||!visible||document.hidden||now-prev<37||(!moving&&!dirty&&Math.abs(progress-previousProgress)<.00001))return;
       previousProgress=progress;
@@ -52,8 +52,9 @@ function HalftoneSpace({paused,progressRef,property}){
       const ship=f.getImageData(0,0,cols,rows).data;
       const site=settings.current.property?.coordinates||[14.5727,120.9915],lat0=site[0]*Math.PI/180,lon0=site[1]*Math.PI/180;
       const radius=Math.min(w*(portrait?.34:.235),h*(portrait?.31:.423))*lerp(1,.86,arrival)*lerp(1,3.85,approach);
-      const ex=w*lerp(lerp(portrait?1.025:.969,portrait?.84:.90,arrival),portrait?.55:.73,approach),ey=h*lerp(lerp(portrait?.705:.573,portrait?.674:.614,arrival),portrait?.64:.53,approach);
-      const angle=lerp(1.74+Math.sin(a*.6)*.21+longitude,lon0,approach),co=Math.cos(angle),si=Math.sin(angle),tilt=lerp(.31+.025*Math.sin(a),lat0,approach),ct=Math.cos(tilt),st=Math.sin(tilt),invr=1/radius;
+      const targetLock=smooth(.21,.35,progress);
+      const ex=w*lerp(lerp(portrait?1.025:.969,portrait?.84:.90,arrival),portrait?.55:.73,targetLock),ey=h*lerp(lerp(portrait?.705:.573,portrait?.674:.614,arrival),portrait?.64:.53,targetLock);
+      const angle=lerp(1.74+Math.sin(a*.6)*.21+longitude,lon0,targetLock),co=Math.cos(angle),si=Math.sin(angle),tilt=lerp(.31+.025*Math.sin(a),lat0,targetLock),ct=Math.cos(tilt),st=Math.sin(tilt),invr=1/radius;
       const surfaceOpacity=surface?smooth(.14,.31,progress):0;
       const bins=[[],[],[],[]];const tick=Math.floor(t*6.5);
       for(let j=0;j<rows;j++){
@@ -72,7 +73,7 @@ function HalftoneSpace({paused,progressRef,property}){
             const grid=Math.min(Math.abs(Math.sin(lon*12)),Math.abs(Math.sin(lat*12)));
             if(grid<.042)earth+=.12;
             strength=Math.max(strength,clamp(earth*(.92+noise*.11))*(1-.95*surfaceOpacity));
-          }else if(disk<1+.015*150/radius){strength=Math.max(strength,.32);}
+          }else if(disk<1+.015*150/radius){strength=Math.max(strength,.32*(1-surfaceOpacity));}
           strength*=.94+.06*Math.sin(t*1.9+noise*15);
           const center=Math.abs(x/w-.5);
           strength*=lerp(smooth(portrait?.045:.105,portrait?.155:.235,center),1,arrival);

@@ -106,7 +106,12 @@ async function verifyPublicMapFeatures(layer){
   await page.mouse.up();
 
   const zoom=page.getByRole('button',{name:'Zoom in',exact:true});
-  for(let z=2;z<17;z++) await zoom.click();
+  const scale=map.locator('.leaflet-control-scale-line');
+  for(let z=2;z<17;z++){
+    const previous=await scale.textContent();
+    await zoom.click();
+    await page.waitForFunction(text=>document.querySelector('.leaflet-control-scale-line')?.textContent!==text,previous);
+  }
 
   const featuresUrl=/\/api\/map\/features\?/;
   const requested=[];

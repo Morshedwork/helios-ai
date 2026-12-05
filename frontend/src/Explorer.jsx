@@ -14,6 +14,8 @@ const surveyAreas = {
   Tokyo: L.latLngBounds([35.6417, 139.6475], [35.6513, 139.6590]),
 };
 const earth = {center: [22, 117], zoom: 2};
+const setagayaAerialBounds = [[35.643905237877306, 139.6527099609375], [35.64613722880241, 139.65545654296875]];
+const setagayaAerialCredit = {name: 'Aerial imagery stitched from GSI tiles', url: 'https://maps.gsi.go.jp/development/ichiran.html'};
 const levels = [earth.zoom, 6, 12, 16, 19];
 const footprintZoom = 14;
 const firstViirsDate = '2018-01-05';
@@ -98,6 +100,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
   const context = useRef(null);
   const backdrop = useRef(null);
   const pendingView = useRef(null);
+  const localAerial = useRef(null);
   const selectedFootprint = useRef(null);
   const previousLocation = useRef(null);
   const [source, setSource] = useState(fixedSite && city === 'Tokyo' ? 'gsi' : showEarth ? 'blueMarble' : 'streets');
@@ -132,7 +135,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
       preferCanvas: true,
     });
     mapRef.current = map;
-    for (const [name, zIndex] of [['offlineWorld', 180], ['earthMosaic', 185], ['offlineRoads', 190], ['publicFeatures', 390]]) {
+    for (const [name, zIndex] of [['offlineWorld', 180], ['earthMosaic', 185], ['offlineRoads', 190], ['localAerial', 195], ['publicFeatures', 390]]) {
       map.createPane(name).style.zIndex = zIndex;
     }
     map.getPane('publicFeatures').style.pointerEvents = 'none';
@@ -152,6 +155,9 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
         pane: 'earthMosaic', alt: 'NASA Blue Marble global mosaic',
       })
     ));
+    localAerial.current = L.imageOverlay('/assets/setagaya-gsi-aerial.jpg', setagayaAerialBounds, {
+      pane: 'localAerial', alt: 'Bundled GSI aerial photo of Setagaya, Tokyo',
+    });
 
     const cityMarkers = L.layerGroup();
     const mapCities = fixedSite ? {Tokyo: cities.Tokyo} : cities;
@@ -249,6 +255,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
     map.setMaxZoom(layer.maxZoom);
     if (requested) map.setView(requested.center, requested.zoom);
     setVisible(map, backdrop.current, source !== 'streets');
+    setVisible(map, localAerial.current, fixedSite && source === 'gsi');
 
     const raster = L.tileLayer(layer.url, {
       maxZoom: layer.maxZoom,
@@ -266,9 +273,9 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
         (map.getZoom() < layer.minZoom || !coverage.intersects(map.wrapLatLngBounds(map.getBounds())));
       if (outsideAerialCoverage) {
         setTileIssue('Japan aerial imagery is available at neighborhood zoom in Japan. Showing the bundled Blue Marble mosaic.');
-      } else {
-        setTileIssue(failed ? layer.fallback : '');
-      }
+      } else if (failed && fixedSite && source === 'gsi' && L.latLngBounds(setagayaAerialBounds).contains(map.getCenter())) {
+        setTileIssue('Showing the bundled GSI aerial photo around Setagaya.');
+      } else setTileIssue(failed ? layer.fallback : '');
     };
     raster.on('loading', () => { failed = false; });
     raster.on('tileerror', () => { failed = true; });
@@ -280,7 +287,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
       map.off('moveend resize', refreshCoverage);
       map.removeLayer(raster);
     };
-  }, [source, imageDate, layer]);
+  }, [source, imageDate, layer, fixedSite]);
 
   useEffect(() => {
     let disposed = false;
@@ -386,6 +393,7 @@ export default function Explorer({property, onCity, onDetect, issue, busy, showE
   const insideSurvey = surveyAreas[city].contains(viewport.center);
   const canDetect = waysReady && !busy && zoom >= footprintZoom && insideSurvey;
   const credits = [...layer.credits];
+  if (fixedSite && source === 'gsi') credits.push(setagayaAerialCredit);
   if (source === 'streets' && tileIssue) credits.push(naturalEarthCredit);
   if (source !== 'streets' && !credits.includes(blueMarbleCredit)) credits.push(blueMarbleCredit);
   if (source !== 'streets' && zoom >= footprintZoom) credits.push(osmCredit);

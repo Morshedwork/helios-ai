@@ -262,11 +262,11 @@ function RoofFinance({state,mutate,notify}) {
     <Section icon={RadioTower} title="Regional procurement potential"><div className="op-table-wrap"><table className="op-table"><thead><tr><th>Rooftops</th><th>Capacity (kW)</th><th>Solar (kWh)</th><th>Eligible (kWh)</th><th>Coverage</th></tr></thead><tbody>{s.rows.map(r=><tr key={r.rooftops}><td>{num(r.rooftops,0)}</td><td>{num(r.capacity_kw)}</td><td>{num(r.generation_kwh)}</td><td>{num(r.eligible_kwh)}</td><td>{num(r.coverage_pct)}%</td></tr>)}</tbody></table></div><p className="op-note">{s.basis}</p></Section></>;
 }
 export function Arena({state,mutate,notify,navigate,entry}){
-  const [view,setView]=useState('network'),[mode,setMode]=useState('optimized'),[hour,setHour]=useState(12),[playing,setPlaying]=useState(false);
+  const [view,setView]=useState(()=>entry==='computing'?'network':'roof'),[mode,setMode]=useState('optimized'),[hour,setHour]=useState(12),[playing,setPlaying]=useState(false);
   const network=view==='network'&&Boolean(state.network),model=network?state.network:state.simulation;
   const dispatch=model[mode],row=dispatch.hours[hour],summary=dispatch.summary;
   useEffect(()=>{
-    if(entry!=='computing')return;
+    if(entry!=='computing'){setView('roof');return;}
     setView('network');
     const frame=requestAnimationFrame(()=>{const queue=document.getElementById('gpu-workload-queue');if(queue){queue.focus({preventScroll:true});queue.scrollIntoView({block:'start',behavior:'instant'});}});
     return()=>cancelAnimationFrame(frame);

@@ -18,6 +18,7 @@
 }
 .flight-orbital-layer,.flight-ground-layer{position:absolute;inset:0}
 .flight-orbital-layer{opacity:var(--space-opacity)}
+.in-flight .flight-orbital-layer{mask-image:linear-gradient(to bottom,transparent,#000 13%,#000 76%,transparent 95%)}
 .flight-ground-layer{
   inset:0 0 0 28%;opacity:var(--ground-opacity);overflow:hidden;pointer-events:none;
   mask-image:linear-gradient(to right,transparent 0%,transparent 9%,#000 33%),
